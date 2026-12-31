@@ -225,6 +225,44 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertEqual(posts, 2)
     }
 
+    func testGatherAcrossSignOutSendsNothingMoreAndDoesNotSignIn() async throws {
+        let server = try FakePWRServer()
+        server.keysDelayMilliseconds = 250
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let gatherTask = Task {
+            await gatherer.gather(
+                kind: .dailyMetrics,
+                store: "2801",
+                cancel: ReportCancelFlag(),
+                progress: { _ in }
+            )
+        }
+        let started = Date().addingTimeInterval(2)
+        while Date() < started {
+            if server.requests.contains(where: { $0.url.contains("RPT=4") }) { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("RPT=4") }))
+        let before = server.requests.count
+        await session.signOut()
+        let outcome = await gatherTask.value
+        XCTAssertEqual(outcome, .failed("PWR is signed out."))
+        let after = Array(server.requests.dropFirst(before))
+        let signInPosts = after.filter { $0.method == "POST" && $0.path == "/PWR/Login.aspx" }
+        let furtherReads = after.filter {
+            $0.url.contains("RPT=4") || $0.url.contains("RPT=710") || $0.path.hasSuffix("/GetReportJSON")
+        }
+        XCTAssertEqual(signInPosts.count, 0)
+        XCTAssertEqual(furtherReads.count, 0)
+        let signedOut = await session.userSignedOut
+        XCTAssertTrue(signedOut)
+        let stillSignedIn = await session.reportSignedIn()
+        XCTAssertFalse(stillSignedIn)
+    }
+
     func testCancelStopsAfterCurrentAction() async throws {
         let server = try FakePWRServer()
         server.keysDelayMilliseconds = 80
@@ -290,5 +328,7 @@ final class OnDemandReportTests: XCTestCase {
 
 private struct ImmediateReportClock: PWRClock {
     func now() -> Date { Date() }
-    func sleep(milliseconds: Int) async {}
+    func sleep(milliseconds: Int) async {
+        await Task.yield()
+    }
 }

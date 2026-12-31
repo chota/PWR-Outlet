@@ -22,7 +22,7 @@ public protocol PWRReportSession: Sendable {
 }
 
 extension PWRNativeSession: PWRReportSession {
-    public func reportSignedIn() async -> Bool { signedIn && !latched }
+    public func reportSignedIn() async -> Bool { signedIn && !latched && !userSignedOut }
 
     public func reportAccessibleStores() async -> [String] { accessibleStores }
 
@@ -56,14 +56,18 @@ extension PWRNativeSession: PWRReportSession {
         report: Int,
         parse: (String, String) -> KeysReadOutcome
     ) async -> KeysReadOutcome {
+        let started = generation
+        if userSignedOut || generation != started { return .signedOut }
         if latched { return .failed(latchStatus?.plainMessage ?? PWRSessionStatus.latched.plainMessage) }
         guard signedIn else { return .signedOut }
         guard !accessibleStores.isEmpty else { return .storeListUnavailable }
         guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else { return .storeNotVisible(expectedStore) }
 
-        let first = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, parse: parse)
+        let first = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, generation: started, parse: parse)
+        if userSignedOut || generation != started { return .signedOut }
         if case .mismatch = first {
-            let retry = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, parse: parse)
+            let retry = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, generation: started, parse: parse)
+            if userSignedOut || generation != started { return .signedOut }
             if case .mismatch(let shown, let expected) = retry {
                 return .mismatch(shown: shown, expected: expected)
             }
@@ -80,19 +84,24 @@ extension PWRNativeSession: PWRReportSession {
         expectedStore: String,
         scope: KeysDateScope,
         report: Int,
+        generation started: Int,
         parse: (String, String) -> KeysReadOutcome
     ) async -> KeysReadOutcome {
         do {
+            if userSignedOut || started != generation { return .signedOut }
             let query = keysQuery(store: expectedStore, scope: scope, report: report)
             let reportJSON = try await keysGet(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?\(query)")
+            if userSignedOut || started != generation { return .signedOut }
             let kind = classifyKeys(reportJSON)
             if kind != .ok {
                 return mapKind(kind)
             }
             _ = PWRReportJSON.logoutMinutes(reportJSON.data)
 
+            if userSignedOut || started != generation { return .signedOut }
             let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2&\(query)"
             let page = try await keysGet(path: pagePath)
+            if userSignedOut || started != generation { return .signedOut }
             let pageKind = PWRPageClassifier.classify(page.body)
             if pageKind != .ok {
                 return mapKind(pageKind)
@@ -108,10 +117,12 @@ extension PWRNativeSession: PWRReportSession {
             }
             bodyFields.append(("__CALLBACKPARAM", "c0:"))
             let body = Data(bodyFields.map { "\($0.0)=\($0.1)" }.joined(separator: "&").utf8)
+            if userSignedOut || started != generation { return .signedOut }
             let grid = try await keysPost(
                 path: "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2",
                 body: body
             )
+            if userSignedOut || started != generation { return .signedOut }
             let gridKind = PWRPageClassifier.classify(grid.body)
             if gridKind != .ok {
                 return mapKind(gridKind)
@@ -120,8 +131,11 @@ extension PWRNativeSession: PWRReportSession {
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
             return parse(grid.body, expectedStore)
         } catch let status as PWRSessionStatus {
+            if userSignedOut || started != generation { return .signedOut }
+            if status == .loggedOut { return .signedOut }
             return .failed(status.plainMessage)
         } catch {
+            if userSignedOut || started != generation { return .signedOut }
             return .unreadable("PWR couldn't be read.")
         }
     }
@@ -165,12 +179,20 @@ extension PWRNativeSession: PWRReportSession {
     }
 
     private func keysSend(method: String, path: String, body: Data?, contentType: String?) async throws -> (data: Data, body: String) {
-        try await queue.perform {
-            try await self.performKeysRequest(method: method, path: path, body: body, contentType: contentType)
+        if userSignedOut { throw PWRSessionStatus.loggedOut }
+        let started = generation
+        return try await queue.perform {
+            let signedOut = await self.userSignedOut
+            let current = await self.generation
+            if signedOut || started != current {
+                throw PWRSessionStatus.loggedOut
+            }
+            return try await self.performKeysRequest(method: method, path: path, body: body, contentType: contentType)
         }
     }
 
     private func performKeysRequest(method: String, path: String, body: Data?, contentType: String?) async throws -> (data: Data, body: String) {
+        if userSignedOut { throw PWRSessionStatus.loggedOut }
         guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
             throw PWRSessionStatus.unreadable("Bad PWR URL")
         }

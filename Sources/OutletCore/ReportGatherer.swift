@@ -76,6 +76,7 @@ public struct ReportGatherer: Sendable {
         guard await session.reportSignedIn() else {
             return .failed("Sign in to PWR first.")
         }
+        if cancel.isCancelled { return .cancelled }
         let stores = await session.reportAccessibleStores()
         guard !stores.isEmpty else {
             return .failed("The PWR store list could not be read.")
@@ -113,6 +114,7 @@ public struct ReportGatherer: Sendable {
         var rows: [String: KeysSummaryRow?] = [:]
         for (index, day) in days.enumerated() {
             if cancel.isCancelled { return .cancelled }
+            if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             let label = ReportCalendar.shortDay(day)
             emit(
                 progress,
@@ -123,6 +125,7 @@ public struct ReportGatherer: Sendable {
             let scope: KeysDateScope = ReportCalendar.isoDate(day) == ReportCalendar.isoDate(latest) ? .latestDate : .custom(day)
             let outcome = await session.readKeysSummary(expectedStore: store, scope: scope)
             if cancel.isCancelled { return .cancelled }
+            if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             switch outcome {
             case .summary(let row):
                 rows[ReportCalendar.isoDate(day)] = row
@@ -170,9 +173,11 @@ public struct ReportGatherer: Sendable {
         var sections: [KeysSummaryRow?] = []
         for (index, item) in reads.enumerated() {
             if cancel.isCancelled { return .cancelled }
+            if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             emit(progress, completed: 1 + index, planned: planned, step: "Reading \(item.0) (\(index + 1) of 3)")
             let outcome = await session.readKeysSummary(expectedStore: store, scope: item.1)
             if cancel.isCancelled { return .cancelled }
+            if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             switch outcome {
             case .summary(let row):
                 sections.append(row)
@@ -220,9 +225,11 @@ public struct ReportGatherer: Sendable {
         let dayLabel = ReportCalendar.shortDay(date)
 
         if cancel.isCancelled { return .cancelled }
+        if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         emit(progress, completed: 1, planned: planned, step: "Reading Keys Summary for \(dayLabel) (1 of 2)")
         let summaryOutcome = await session.readKeysSummary(expectedStore: store, scope: scope)
         if cancel.isCancelled { return .cancelled }
+        if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         let summary: KeysSummaryRow?
         switch summaryOutcome {
         case .summary(let row):
@@ -243,9 +250,11 @@ public struct ReportGatherer: Sendable {
         emit(progress, completed: 2, planned: planned, step: "Read Keys Summary for \(dayLabel) (1 of 2)")
 
         if cancel.isCancelled { return .cancelled }
+        if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         emit(progress, completed: 2, planned: planned, step: "Reading Load and Go for \(dayLabel) (2 of 2)")
         let loadOutcome = await session.readLoadAndGo(expectedStore: store, scope: scope)
         if cancel.isCancelled { return .cancelled }
+        if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         let load: LoadAndGoFooters?
         switch loadOutcome {
         case .loadAndGo(let footers):
