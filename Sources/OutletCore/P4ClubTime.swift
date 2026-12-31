@@ -38,7 +38,8 @@ public struct P4ClubTimeReport: Equatable, Sendable {
     public static func build(
         store: String,
         latest: Date,
-        days: [String: KeysSummaryRow?]
+        days: [String: KeysSummaryRow?],
+        notInYetDays: Set<String> = []
     ) -> P4ClubTimeReport {
         let thisMonday = ReportCalendar.mondayOfWeek(containing: latest)
         let lastMonday = ReportCalendar.addDays(thisMonday, -7)
@@ -48,6 +49,9 @@ public struct P4ClubTimeReport: Equatable, Sendable {
                 let date = ReportCalendar.addDays(start, offset)
                 let key = ReportCalendar.isoDate(date)
                 if ReportCalendar.startOfDay(date) > ReportCalendar.startOfDay(latest) {
+                    return P4DayRow(date: date, label: ReportCalendar.clubDayLabel(date), cells: Array(repeating: .notInYet, count: 5))
+                }
+                if notInYetDays.contains(key) {
                     return P4DayRow(date: date, label: ReportCalendar.clubDayLabel(date), cells: Array(repeating: .notInYet, count: 5))
                 }
                 let row = days[key] ?? nil

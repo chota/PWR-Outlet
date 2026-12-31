@@ -332,9 +332,11 @@ public enum KeysReportParse {
             }
             return storeCellShape(header)
         }.joined(separator: "|")
-        let cells = grid.rows.first?.count ?? 0
-        let store = grid.rows.first?.first ?? ""
-        return "envelope \(shape) unwrap \(decoded.unwrapped ? "yes" : "no") decode \(decoded.decoded ? "yes" : "no") header-cells \(grid.headers.count) headers \(headers) data-cells \(cells) store-shape \(storeCellShape(store))"
+        let raw = grid.rows.first ?? []
+        let aligned = alignedCells(raw, headerCount: grid.headers.count)
+        let leading = max(0, raw.count - aligned.count)
+        let store = storeCellText(raw, headers: grid.headers)
+        return "envelope \(shape) unwrap \(decoded.unwrapped ? "yes" : "no") decode \(decoded.decoded ? "yes" : "no") header-cells \(grid.headers.count) headers \(headers) data-cells \(raw.count) leading-cells \(leading) store-shape \(storeCellShape(store))"
     }
 
     static let c4Columns = [

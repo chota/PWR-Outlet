@@ -796,7 +796,40 @@ final class OnDemandReportTests: XCTestCase {
         }
         XCTAssertTrue(report.failedDays.isEmpty)
         XCTAssertEqual(report.thisWeek[1].cells, Array(repeating: .notInYet, count: 5))
+        XCTAssertEqual(ReportCalendar.isoDate(report.latest), "2027-01-05")
+    }
+
+    func testMondayLatestWithNoDataKeepsThisWeekAndDashesMonday() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            let decoded = request.removingPercentEncoding ?? request
+            if decoded.contains("BusLatest") {
+                return "<script>cpDPZ_PWR_GRID_LASTPARAMS='BusLatest|1/4/2027:1/4/2027'</script><table id=\"ASPxGridViewMainReport\"><tr class=\"dxgvDataRow\"><td class=\"dxgv\">No data</td></tr></table>"
+            }
+            let range = KeysFixturePages.callbackRange(from: request) ?? "12/28/2026"
+            return KeysFixturePages.keysSummary(store: "2801", range: range)
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-05T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
         XCTAssertEqual(ReportCalendar.isoDate(report.latest), "2027-01-04")
+        XCTAssertEqual(ReportCalendar.isoDate(report.thisWeek[0].date), "2027-01-04")
+        XCTAssertEqual(report.thisWeek[0].cells, Array(repeating: .notInYet, count: 5))
+        XCTAssertEqual(ReportCalendar.isoDate(report.lastWeek[0].date), "2026-12-28")
+        XCTAssertFalse(report.lastWeek[6].cells.contains(.notInYet))
+    }
+
+    func testStructureDiagnosticsUseAlignedStoreCell() {
+        let html = liveShapeGrid(storeCell: "2801 - Sample Town", includeClub: true)
+        let line = KeysReportParse.structureDiagnostics(html)
+        XCTAssertTrue(line.contains("leading-cells 1"), line)
+        XCTAssertTrue(line.contains("store-shape 9999 - Aaaaaa Aaaa"), line)
+        XCTAssertFalse(line.contains("store-shape  "), line)
     }
 
     func testPrintPathEncodesPreviewBitmap() throws {

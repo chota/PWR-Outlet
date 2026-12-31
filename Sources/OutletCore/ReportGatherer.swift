@@ -173,8 +173,11 @@ public struct ReportGatherer: Sendable {
         if parsedDays == 0 {
             return .failed(firstFailure ?? "PWR returned no store row for Keys Summary")
         }
-        let reportLatest = lastDataDay ?? latest
-        var report = P4ClubTimeReport.build(store: store, latest: reportLatest, days: rows)
+        let notInYetDays = Set(pendingEmpty.compactMap { day, _ -> String? in
+            guard let lastDataDay, ReportCalendar.startOfDay(day) > ReportCalendar.startOfDay(lastDataDay) else { return nil }
+            return ReportCalendar.isoDate(day)
+        })
+        var report = P4ClubTimeReport.build(store: store, latest: latest, days: rows, notInYetDays: notInYetDays)
         report.failedDays = failedDays
         emit(progress, completed: planned, planned: planned, step: "Club Time Report is ready")
         return .clubTime(report)
