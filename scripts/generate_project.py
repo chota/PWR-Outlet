@@ -436,7 +436,6 @@ def main() -> None:
     lines.append("			outputFileListPaths = (")
     lines.append("			);")
     lines.append("			outputPaths = (")
-    lines.append("				\"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)\",")
     lines.append("				\"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/OutletCommit.txt\",")
     lines.append("			);")
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
