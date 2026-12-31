@@ -22,8 +22,8 @@ public enum FieldReceipts {
         ]
     }
 
-    public static func statsLines(sales: PWRSalesValues, now: Date) -> [String] {
-        P1Callout.receiptLines(liveInput(sales: sales, now: now))
+    public static func statsLines(sales: PWRSalesValues, now: Date, storeNumber: String? = nil) -> [String] {
+        P1Callout.receiptLines(liveInput(sales: sales, now: now, storeNumber: storeNumber))
     }
 
     public static func render(lines: [String], widthDots: Int) throws -> RenderedReceipt {
@@ -31,14 +31,18 @@ public enum FieldReceipts {
     }
 
     /// Sales-only live input. Unread P1 fields stay missing or unreadable.
-    static func liveInput(sales: PWRSalesValues, now: Date) -> P1Input {
-        P1Input(
+    static func liveInput(sales: PWRSalesValues, now: Date, storeNumber: String? = nil) -> P1Input {
+        let store = {
+            if let storeNumber, !storeNumber.isEmpty { return storeNumber }
+            return sales.store
+        }()
+        return P1Input(
             schema: nil,
             presentation: nil,
             synthetic: nil,
             nowIso: isoString(now),
             settings: P1Input.Settings(
-                store: sales.store,
+                store: store,
                 bulletPrefix: nil,
                 statEmojis: nil,
                 laborRulesScope: nil,
@@ -50,7 +54,7 @@ public enum FieldReceipts {
             schedule: nil,
             state: nil,
             sales: P1Input.Sales(
-                scope: sales.store,
+                scope: store,
                 todaySelected: true,
                 asOfEastern: sales.asOfEastern,
                 royalty: sales.royalty,

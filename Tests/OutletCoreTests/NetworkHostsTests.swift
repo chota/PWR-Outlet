@@ -21,7 +21,9 @@ final class NetworkHostsTests: XCTestCase {
             )
         }
         XCTAssertTrue(text.contains("pwrHost"))
+        XCTAssertTrue(text.contains("findAddressURL"))
         XCTAssertTrue(text.contains("storeLocatorURL"))
         XCTAssertTrue(text.contains("storeProfilePrefix"))
+        XCTAssertFalse(text.contains("graphql"))
     }
 }

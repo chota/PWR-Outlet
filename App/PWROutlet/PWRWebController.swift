@@ -6,8 +6,10 @@ import WebKit
 final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating {
     let webView: WKWebView
     private(set) var lastSales: PWRSalesValues?
+    private(set) var sessionGeneration = 0
     private let dataStore: WKWebsiteDataStore
     var allowFilePages = false
+    private let evaluations = EvaluationBox()
 
     override init() {
         let key = "pwr-outlet-web-store-id"
@@ -34,8 +36,14 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
     }
 
     func signOut() async {
+        sessionGeneration += 1
         lastSales = nil
-        await PWRActionQueue.shared.signOut()
+        await PWRActionQueue.shared.signOut { [weak self] in
+            await MainActor.run {
+                self?.stopWebWork()
+            }
+        }
+        await stopWebWork()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         await dataStore.removeData(ofTypes: types, modifiedSince: .distantPast)
         if let url = URL(string: NetworkHosts.pwrLoginURL) {
@@ -43,7 +51,13 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
         }
     }
 
+    func stopWebWork() {
+        webView.stopLoading()
+        evaluations.cancelAll()
+    }
+
     func readSales(expectedStore: String) async -> PWRReadOutcome {
+        let generation = sessionGeneration
         if await PWRActionQueue.shared.isSignedOut {
             let probe = try? await PWRActionQueue.shared.probe {
                 try await self.evaluate(PWRReaderScript.signedOutCheck)
@@ -55,6 +69,10 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
         }
         let reader = PWRSalesReader(queue: .shared, page: self)
         let outcome = await reader.read(expectedStore: expectedStore)
+        guard generation == sessionGeneration else {
+            lastSales = nil
+            return .signedOut
+        }
         if case .values(let values) = outcome {
             lastSales = values
         } else {
@@ -65,8 +83,10 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
 
     nonisolated func evaluate(_ script: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
+            let id = evaluations.store(continuation)
             DispatchQueue.main.async {
                 self.webView.evaluateJavaScript(script) { result, error in
+                    guard let continuation = self.evaluations.take(id) else { return }
                     if let error {
                         continuation.resume(throwing: error)
                     } else if let text = result as? String {
@@ -110,6 +130,37 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)
+        }
+    }
+}
+
+private final class EvaluationBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var nextID = 0
+    private var pending: [Int: CheckedContinuation<String, Error>] = [:]
+
+    func store(_ continuation: CheckedContinuation<String, Error>) -> Int {
+        lock.lock()
+        nextID += 1
+        let id = nextID
+        pending[id] = continuation
+        lock.unlock()
+        return id
+    }
+
+    func take(_ id: Int) -> CheckedContinuation<String, Error>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pending.removeValue(forKey: id)
+    }
+
+    func cancelAll() {
+        lock.lock()
+        let items = pending
+        pending.removeAll()
+        lock.unlock()
+        for continuation in items.values {
+            continuation.resume(throwing: PWRQueueError.cancelled)
         }
     }
 }

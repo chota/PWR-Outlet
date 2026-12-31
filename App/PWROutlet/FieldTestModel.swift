@@ -11,6 +11,7 @@ final class FieldTestModel: ObservableObject {
     @Published var discovered: [DiscoveredPrinter] = []
     @Published var printerMessage = ""
     @Published var salesLines: [String] = []
+    @Published var liveSales: PWRSalesValues?
     @Published var pwrStatus = "Sign in on the PWR page."
     @Published var selectedPrinterID: String?
     @Published var findingPrinters = false
@@ -27,6 +28,7 @@ final class FieldTestModel: ObservableObject {
     private let sessionStore: FileStoreSessionStore
     private var session = StoreSessionState()
     private var lastFix: StoreFixResult?
+    private var sessionGate = PWRSessionGate()
 
     init() {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -87,9 +89,12 @@ final class FieldTestModel: ObservableObject {
         }
         readingPWR = true
         pwrStatus = "Reading Sales…"
+        let generation = sessionGate.generation
         Task {
             defer { readingPWR = false }
             let outcome = await web.readSales(expectedStore: expected)
+            guard sessionGate.apply(outcome, generation: generation) else { return }
+            liveSales = sessionGate.liveSales
             switch outcome {
             case .signedOut:
                 pwrStatus = "PWR is signed out. Sign in on the PWR page."
@@ -108,6 +113,8 @@ final class FieldTestModel: ObservableObject {
     }
 
     func signOutPWR() {
+        sessionGate.beginSignOut()
+        liveSales = nil
         salesLines = []
         pwrStatus = "Signed out of PWR. Sign in on the PWR page."
         Task { await web.signOut() }
@@ -165,10 +172,6 @@ final class FieldTestModel: ObservableObject {
         }
     }
 
-    var liveSales: PWRSalesValues? {
-        web.lastSales
-    }
-
     var canPrintStats: Bool {
         PrintStatsGate.isEnabled(liveSales: liveSales)
     }
@@ -189,7 +192,11 @@ final class FieldTestModel: ObservableObject {
         printerMessage = "Sending stats…"
         Task {
             do {
-                let lines = FieldReceipts.statsLines(sales: sales, now: Date())
+                let lines = FieldReceipts.statsLines(
+                    sales: sales,
+                    now: Date(),
+                    storeNumber: effectiveStoreNumber ?? sales.store
+                )
                 await send(lines: lines, printer: printer)
             } catch {
                 printerMessage = "The stats receipt could not be built."
@@ -253,8 +260,12 @@ final class FieldTestModel: ObservableObject {
 
     private func handleLocation(_ result: Result<GeoPoint, Error>) async {
         switch result {
-        case .failure:
-            storeStatus = "Location could not be read. You can type a store number."
+        case .failure(let error):
+            if error is LocationError {
+                storeStatus = StoreLookupStatusText.locationDenied
+            } else {
+                storeStatus = StoreLookupStatusText.locationUnread
+            }
         case .success(let point):
             if let override = session.overrideStoreNumber {
                 await refreshOverride(override, point: point)
@@ -263,7 +274,7 @@ final class FieldTestModel: ObservableObject {
             do {
                 let nearby = try await lookup.nearbyStores(at: point)
                 guard let nearest = StoreGeometry.nearest(to: point, stores: nearby) else {
-                    storeStatus = "No nearby store was found."
+                    storeStatus = StoreLookupStatusText.zeroStores
                     return
                 }
                 let profile = (try? await lookup.profile(storeNumber: nearest.storeNumber)) ?? nearest
@@ -271,8 +282,10 @@ final class FieldTestModel: ObservableObject {
                 sessionStore.save(session)
                 applyFix(point: point, store: profile, usedOverride: false)
                 relabelPrinters()
+            } catch let failure as StoreLookupFailure {
+                storeStatus = StoreLookupStatusText.message(for: failure)
             } catch {
-                storeStatus = "The store lookup failed. You can type a store number."
+                storeStatus = StoreLookupStatusText.lookupFailed
             }
         }
     }

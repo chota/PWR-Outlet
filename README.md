@@ -37,6 +37,6 @@ Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Auto
 - `Sources/CStbTrueType` — vendored TrueType rasterizer
 - `App/PWROutlet` — SwiftUI field-test screens
 - `Tests/OutletCoreTests` — Linux `swift test` checks
-- `Tests/PWROutletAppTests` — Simulator XCTest for the synthetic PWR reader
+- `Tests/PWROutletAppTests` — Simulator XCTest for the synthetic PWR reader and keypad Done dismissal
 - `docs/build-notes/L-080-1.md` — slice 1 build note
 - `docs/build-notes/L-080-T1.md` — field-test build note

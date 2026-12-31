@@ -18,9 +18,10 @@ APP_SOURCES = sorted(
     for path in (ROOT / "App/PWROutlet").glob("*.swift")
 )
 APP_RESOURCES: list[str] = []
-TEST_SOURCES = [
-    "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift",
-]
+TEST_SOURCES = sorted(
+    str(path.relative_to(ROOT))
+    for path in (ROOT / "Tests/PWROutletAppTests").glob("*.swift")
+)
 TEST_RESOURCES = [
     "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html",
     "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html",

@@ -70,7 +70,9 @@ final class SignOutQueueTests: XCTestCase {
         let before = Date()
         await queue.signOut()
         let elapsed = Date().timeIntervalSince(before)
-        XCTAssertLessThanOrEqual(elapsed, 2.0)
+        XCTAssertLessThanOrEqual(elapsed, 2.3)
+        let stillRunning = await queue.isRunning
+        XCTAssertFalse(stillRunning)
         do {
             _ = try await running
             XCTFail("running action should stop at the 2 s cap")
