@@ -62,13 +62,4 @@ extension View {
             )
         )
     }
-
-    func dismissesKeyboardOnOutsideTap<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {
-        simultaneousGesture(
-            TapGesture().onEnded {
-                focused.wrappedValue = nil
-                KeyboardDismiss.resign()
-            }
-        )
-    }
 }

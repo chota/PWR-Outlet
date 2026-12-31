@@ -18,10 +18,13 @@ struct StoreScreen: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .focused($focusedField, equals: .username)
+                            .accessibilityIdentifier("store-pwr-username")
                         SecureField("Password", text: $model.passwordText)
                             .focused($focusedField, equals: .password)
+                            .accessibilityIdentifier("store-pwr-password")
                         Button("Sign in") {
                             focusedField = nil
+                            KeyboardDismiss.resign()
                             model.signInPWR()
                         }
                         .disabled(model.signingIn)
@@ -76,7 +79,6 @@ struct StoreScreen: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Store")
         }
         .keyboardDoneToolbar($focusedField)

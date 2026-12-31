@@ -34,6 +34,14 @@ The shared bundle redacts credentials, cookie values, and page text from `report
 
 Problem reports, the diagnostics ready line, and the Tools build label read `BuildStamp.commit` at runtime.
 
+## Part D: tap swallowed by keyboard-dismiss gesture
+
+On the phone, Sign in still did nothing. The diagnostics log showed the app launch and no `Sign in tapped` line, so the button action never ran.
+
+The Form on Store, Settings, and Printers had a tap gesture on the whole form to dismiss the keyboard. On iOS 17 and 18 that gesture can take the tap that should have pressed a button in the form. If a field was focused, the first tap only closed the keyboard.
+
+The form-wide tap gesture is removed. Keyboard dismissal stays on scroll and on the Done toolbar. Sign in clears focus and starts sign-in in the same tap, and the diagnostics log records `Sign in tapped` before any field check. `SignInTapUITests` taps Sign in once on Store and on Settings while the username field is focused, first with empty fields and then with a dummy login pointed at no server.
+
 ## Part D: shake hook and Form taps
 
 On the phone, Sign in taps did nothing. The shake hook swapped SwiftUI's window class with `object_setClass`, which can break window event handling on device.
@@ -41,3 +49,5 @@ On the phone, Sign in taps did nothing. The shake hook swapped SwiftUI's window 
 Shake detection now exchanges `UIWindow.motionEnded` once, posts `.deviceDidShake`, and calls the original implementation. The window keeps its own class. No view becomes first responder. The hook view does not take hits.
 
 `StoreSignInTapUITests.testStoreSignInFiresAfterShakeHookIsInstalled` taps Store Sign in with empty fields and expects `Enter the PWR username and password.` after one tap.
+
+Printers, Lab, Settings, and Store use `scrollDismissesKeyboard(.interactively)` and the Done toolbar. They do not put a tap gesture on a container that holds Buttons.

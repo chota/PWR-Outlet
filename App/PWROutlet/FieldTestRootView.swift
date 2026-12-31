@@ -4,7 +4,7 @@ import UIKit
 import ObjectiveC
 
 struct FieldTestRootView: View {
-    @StateObject private var model = FieldTestModel()
+    @StateObject private var model = FieldTestModel.forLaunch()
 
     var body: some View {
         TabView {
