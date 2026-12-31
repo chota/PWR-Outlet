@@ -33,7 +33,8 @@ final class FieldToolkitSimulatorTests: XCTestCase {
     func testReaderSeesSyntheticPage() async throws {
         let web = PWRWebController()
         try await loadFixture("pwr-sales-9001.html", into: web)
-        let report = try XCTUnwrap(await web.readerSees())
+        let seen = await web.readerSees()
+        let report = try XCTUnwrap(seen)
         XCTAssertEqual(report.storeNumber, "9001")
         XCTAssertTrue(report.controls.contains(where: { $0.id == "scope" && $0.found }))
         XCTAssertTrue(report.controls.contains(where: { $0.id == "grid" && $0.found }))
