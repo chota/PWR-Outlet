@@ -286,6 +286,67 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertLessThan(posts, 12)
     }
 
+    func testReportRequestsUseTokenHeadersAndTokenNeverLeaks() async throws {
+        let server = try FakePWRServer()
+        defer { server.stop() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let log = DiagnosticsLog(directory: folder)
+        let queue = PWRActionQueue(clock: ImmediateReportClock())
+        await queue.setWait(.off)
+        let session = PWRNativeSession(baseURL: server.baseURL, queue: queue, diagnostics: log)
+        let signedIn = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
+        XCTAssertEqual(signedIn, .ok)
+
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, goals: .confirmedDefaults, now: now)
+        let daily = await gatherer.gather(kind: .dailyMetrics, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        let club = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        let mbr = await gatherer.gather(
+            kind: .mbrGoals,
+            store: "2801",
+            mbrDate: ReportCalendar.parseISODate("2027-01-05"),
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        guard case .dailyMetrics(let dailyReport) = daily else { return XCTFail("daily metrics failed: \(daily)") }
+        guard case .clubTime(let clubReport) = club else { return XCTFail("club time failed: \(club)") }
+        guard case .mbrGoals(let mbrReport) = mbr else { return XCTFail("mbr failed: \(mbr)") }
+
+        let reportRequests = server.requests.filter {
+            $0.url.contains("RPT=4") || $0.url.contains("RPT=710") || $0.path.hasSuffix("/GetReportJSON")
+        }
+        XCTAssertFalse(reportRequests.isEmpty)
+        for request in reportRequests {
+            XCTAssertEqual(request.headers["accept"], PWRAntiForgery.accept, request.url)
+            XCTAssertEqual(request.headers["x-requested-with"], "XMLHttpRequest", request.url)
+            XCTAssertEqual(request.headers["requestverificationtoken"], "csrf-fixture-token", request.url)
+        }
+        XCTAssertTrue(reportRequests.contains(where: { $0.url.contains("RPT=710") && $0.method == "POST" }))
+        XCTAssertTrue(reportRequests.contains(where: { $0.method == "POST" && $0.body.contains("__CALLBACKPARAM") }))
+
+        let dailyReceipt = try dailyReport.render(widthDots: 512)
+        let clubReceipt = try P4ClubTimeRenderer.render(clubReport, widthDots: 512)
+        let mbrReceipt = try MBRGoalsRenderer.render(mbrReport, widthDots: 512)
+        let reportText = [
+            dailyReport.lines().joined(separator: "\n"),
+            clubReport.footerLines.joined(separator: "\n"),
+            mbrReport.footerLines.joined(separator: "\n"),
+        ].joined(separator: "\n")
+        let requestLog = await session.logLines.joined(separator: "\n")
+        let diagnostics = log.contents()
+        let bundle = ProblemReport(title: "Report token check", note: diagnostics, commit: "unknown")
+        let zip = ReportBundle.zip(report: bundle, logText: diagnostics, screenshot: nil, extras: [])
+        let bundleText = ZipStore.list(zip).map { String(decoding: $0.data, as: UTF8.self) }.joined(separator: "\n")
+        let previewNote = "preview \(dailyReceipt.width)x\(dailyReceipt.height) \(clubReceipt.width) \(mbrReceipt.width)"
+        for text in [reportText, requestLog, diagnostics, bundleText, previewNote] {
+            XCTAssertFalse(text.contains("csrf-fixture-token"))
+            XCTAssertFalse(text.contains("RequestVerificationToken"))
+        }
+        XCTAssertFalse(String(decoding: dailyReceipt.packedRows, as: UTF8.self).contains("csrf-fixture-token"))
+        XCTAssertFalse(String(decoding: clubReceipt.packedRows, as: UTF8.self).contains("csrf-fixture-token"))
+        XCTAssertFalse(String(decoding: mbrReceipt.packedRows, as: UTF8.self).contains("csrf-fixture-token"))
+    }
+
     func testPrintPathEncodesPreviewBitmap() throws {
         let report = P4ClubTimeReport.build(store: "2801", latest: ReportCalendar.parseISODate("2027-01-08")!, days: [:])
         let receipt = try P4ClubTimeRenderer.render(report, widthDots: 512)

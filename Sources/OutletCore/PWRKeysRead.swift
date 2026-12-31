@@ -92,7 +92,7 @@ extension PWRNativeSession: PWRReportSession {
             let query = keysQuery(store: expectedStore, scope: scope, report: report)
             let reportJSON = try await keysGet(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?\(query)")
             if userSignedOut || started != generation { return .signedOut }
-            let kind = classifyKeys(reportJSON)
+            let kind = classifyKeys((reportJSON.data, reportJSON.body))
             if kind != .ok {
                 return mapKind(kind)
             }
@@ -101,6 +101,7 @@ extension PWRNativeSession: PWRReportSession {
             if userSignedOut || started != generation { return .signedOut }
             let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2&\(query)"
             let page = try await keysGet(path: pagePath)
+            rememberPage(page)
             if userSignedOut || started != generation { return .signedOut }
             let pageKind = PWRPageClassifier.classify(page.body)
             if pageKind != .ok {
@@ -170,48 +171,11 @@ extension PWRNativeSession: PWRReportSession {
         }
     }
 
-    private func keysGet(path: String) async throws -> (data: Data, body: String) {
-        try await keysSend(method: "GET", path: path, body: nil, contentType: nil)
+    private func keysGet(path: String) async throws -> HTTPText {
+        try await get(path: path, xhr: true)
     }
 
-    private func keysPost(path: String, body: Data) async throws -> (data: Data, body: String) {
-        try await keysSend(method: "POST", path: path, body: body, contentType: "application/x-www-form-urlencoded")
-    }
-
-    private func keysSend(method: String, path: String, body: Data?, contentType: String?) async throws -> (data: Data, body: String) {
-        if userSignedOut { throw PWRSessionStatus.loggedOut }
-        let started = generation
-        return try await queue.perform {
-            let signedOut = await self.userSignedOut
-            let current = await self.generation
-            if signedOut || started != current {
-                throw PWRSessionStatus.loggedOut
-            }
-            return try await self.performKeysRequest(method: method, path: path, body: body, contentType: contentType)
-        }
-    }
-
-    private func performKeysRequest(method: String, path: String, body: Data?, contentType: String?) async throws -> (data: Data, body: String) {
-        if userSignedOut { throw PWRSessionStatus.loggedOut }
-        guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
-            throw PWRSessionStatus.unreadable("Bad PWR URL")
-        }
-        guard PWRFirewall.allows(method: method, url: url) else {
-            throw PWRSessionStatus.readOnlyRefused
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.httpBody = body
-        request.timeoutInterval = requestTimeout
-        if let contentType {
-            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        }
-        requests.append(PWRRecordedRequest(method: method, url: url.absoluteString))
-        let secrets = [login?.username, login?.password].compactMap { $0 }
-        logLines.append(PWRRedaction.redact("\(method) \(url.absoluteString)", secrets: secrets))
-        let (data, response) = try await session.data(for: request)
-        let text = String(data: data, encoding: .utf8) ?? ""
-        _ = response
-        return (data, text)
+    private func keysPost(path: String, body: Data) async throws -> HTTPText {
+        try await post(path: path, body: body, contentType: "application/x-www-form-urlencoded", xhr: true)
     }
 }
