@@ -1,0 +1,27 @@
+Timed orders:
+🍕 ~3m10s makeline — 3:30 PM carryout: start making soon for 3:15 PM target.
+  • 2 medium hand-tossed pizzas
+  • 1 stuffed cheesy bread
+🍕 ~3m15s makeline for the pizzas (no confirmed make time for the 16-piece Parm Bites) — 4:15 PM delivery: target 3:45 PM — get it created and wrapped
+  • 3 large hand-tossed pizzas
+  • 1 16-piece Parm Bites
+(and two more later)
+
+🌶️ 2801 @ 2:49 PM CT
+(on-clock check: posted window)
+⏱️ eADT 21.4
+💵 royalty $1,204.50
+🧾 52 orders
+📅 2 future orders worth noting (and two more later)
+👥 5 clocked in
+🚨 extreme deliveries 2
+📦 avg load 4.3 (up 0.3)
+📊 last 30 6.2
+🧮 labor 31.2%
+⚖️ variance cost 0.6%
+🕒 hours 5.0 current / 3.5 ideal (+1.5h)
+🧽 Sanitizer was prepped at 11:05 AM CT: renew it by 2:50 PM CT (expires 3:05 PM CT).
+Variance cost 0.6% is past today's 0.4% guardrail.
+Labor is 31.2% with 5 on and 3.5 ideal. Are we keeping up with orders, or should an insider go home?
+A delivery has shown Oven since 1:40 PM - worth someone checking.
+🏅 Fastest eADT in the district at 21.4. Nice work!
