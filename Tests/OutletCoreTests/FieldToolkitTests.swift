@@ -184,6 +184,18 @@ final class FieldToolkitTests: XCTestCase {
         XCTAssertTrue(source.contains("unknown"))
     }
 
+    func testShakeHookDoesNotChangeTheWindowClass() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("App/PWROutlet/FieldTestRootView.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains("object_setClass"))
+        XCTAssertFalse(source.contains("becomeFirstResponder"))
+        XCTAssertTrue(source.contains("outletMotionEnded"))
+        XCTAssertTrue(source.contains("deviceDidShake"))
+    }
+
     func testReportBundleIncludesBuildStampValue() throws {
         let stamp = "156d565"
         let report = ProblemReport(title: "Stamp check", note: "Build stamp", commit: stamp)

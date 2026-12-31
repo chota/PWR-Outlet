@@ -39,6 +39,7 @@
 		E430798F8FB6258962A4D99C /* pwr-sales-renamed.html in Resources */ = {isa = PBXBuildFile; fileRef = 4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */; };
 		B9C93F114CAD108C46DCE66E /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 		CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */; };
+		2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -76,6 +77,7 @@
 		B16A52835D6F05F762315941 /* pwr-sales-9002.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9002.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html"; sourceTree = SOURCE_ROOT; };
 		4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-renamed.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-renamed.html"; sourceTree = SOURCE_ROOT; };
 		961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismissUITests.swift"; path = "Tests/PWROutletUITests/KeyboardDismissUITests.swift"; sourceTree = SOURCE_ROOT; };
+		5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreSignInTapUITests.swift"; path = "Tests/PWROutletUITests/StoreSignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -157,6 +159,7 @@
 				B16A52835D6F05F762315941 /* pwr-sales-9002.html */,
 				4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */,
 				961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */,
+				5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */,
 			);
 			name = App;
 			sourceTree = "<group>";
@@ -353,6 +356,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */,
+				2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

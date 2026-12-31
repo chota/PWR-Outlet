@@ -33,3 +33,11 @@ The shared bundle redacts credentials, cookie values, and page text from `report
 `BuildStamp` no longer hardcodes a commit. An Xcode Run Script before Compile Sources writes the short git SHA, plus `-dirty` when the tree has changes, to `DERIVED_FILE_DIR/OutletCommit.txt`. A second script after Resources copies that file into the app bundle. The built Info.plist is left to Xcode. If git is unavailable, the stamp is `unknown`. The generated stamp file is not committed.
 
 Problem reports, the diagnostics ready line, and the Tools build label read `BuildStamp.commit` at runtime.
+
+## Part D: shake hook and Form taps
+
+On the phone, Sign in taps did nothing. The shake hook swapped SwiftUI's window class with `object_setClass`, which can break window event handling on device.
+
+Shake detection now exchanges `UIWindow.motionEnded` once, posts `.deviceDidShake`, and calls the original implementation. The window keeps its own class. No view becomes first responder. The hook view does not take hits.
+
+`StoreSignInTapUITests.testStoreSignInFiresAfterShakeHookIsInstalled` taps Store Sign in with empty fields and expects `Enter the PWR username and password.` after one tap.

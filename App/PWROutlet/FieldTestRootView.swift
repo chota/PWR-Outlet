@@ -42,7 +42,8 @@ extension Notification.Name {
     static let deviceDidShake = Notification.Name("pwroutlet.deviceDidShake")
 }
 
-/// Installs shake detection on the existing window. No view becomes first responder.
+/// Installs shake detection without changing the window class and without
+/// making any view first responder.
 struct ShakeWindowHook: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = UIView(frame: .zero)
@@ -53,23 +54,33 @@ struct ShakeWindowHook: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) {
         DispatchQueue.main.async {
-            ShakeWindow.install(on: uiView.window)
+            guard uiView.window != nil else { return }
+            ShakeDetector.install()
         }
     }
 }
 
-final class ShakeWindow: UIWindow {
-    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+enum ShakeDetector {
+    private static var installed = false
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let originalSelector = #selector(UIResponder.motionEnded(_:with:))
+        let replacementSelector = #selector(UIWindow.outletMotionEnded(_:with:))
+        guard
+            let original = class_getInstanceMethod(UIWindow.self, originalSelector),
+            let replacement = class_getInstanceMethod(UIWindow.self, replacementSelector)
+        else { return }
+        method_exchangeImplementations(original, replacement)
+    }
+}
+
+extension UIWindow {
+    @objc func outletMotionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
         if motion == .motionShake {
             NotificationCenter.default.post(name: .deviceDidShake, object: nil)
         }
-        super.motionEnded(motion, with: event)
-    }
-
-    static func install(on window: UIWindow?) {
-        guard let window else { return }
-        if object_getClass(window) != ShakeWindow.self {
-            object_setClass(window, ShakeWindow.self)
-        }
+        outletMotionEnded(motion, with: event)
     }
 }
