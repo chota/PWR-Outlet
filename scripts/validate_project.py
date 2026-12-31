@@ -207,6 +207,13 @@ def main() -> None:
         if "write_build_stamp.sh" not in script:
             fail("build stamp phase does not run scripts/write_build_stamp.sh")
 
+    for obj in objects.values():
+        if obj.get("isa") != "PBXShellScriptBuildPhase":
+            continue
+        outputs = [str(path) for path in (obj.get("outputPaths") or [])]
+        if any("INFOPLIST_PATH" in path or path.endswith("Info.plist") for path in outputs):
+            fail("a run-script phase outputs INFOPLIST_PATH")
+
     framework_products = []
     for phase_id in target.get("buildPhases", []):
         phase = objects[phase_id]

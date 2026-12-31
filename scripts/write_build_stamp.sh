@@ -26,13 +26,8 @@ fi
 mkdir -p "$out_dir"
 printf '%s\n' "$stamp" > "${out_dir}/OutletCommit.txt"
 
-plist="${TARGET_BUILD_DIR:-}/${INFOPLIST_PATH:-}"
-if [ -n "${TARGET_BUILD_DIR:-}" ] && [ -n "${INFOPLIST_PATH:-}" ] && [ -f "$plist" ]; then
-  /usr/libexec/PlistBuddy -c "Delete :OutletCommit" "$plist" >/dev/null 2>&1 || true
-  /usr/libexec/PlistBuddy -c "Add :OutletCommit string ${stamp}" "$plist"
-fi
-
 bundle_dir="${TARGET_BUILD_DIR:-}/${UNLOCALIZED_RESOURCES_FOLDER_PATH:-}"
-if [ -n "${TARGET_BUILD_DIR:-}" ] && [ -n "${UNLOCALIZED_RESOURCES_FOLDER_PATH:-}" ] && [ -d "$bundle_dir" ]; then
+if [ -n "${TARGET_BUILD_DIR:-}" ] && [ -n "${UNLOCALIZED_RESOURCES_FOLDER_PATH:-}" ]; then
+  mkdir -p "$bundle_dir"
   cp "${out_dir}/OutletCommit.txt" "${bundle_dir}/OutletCommit.txt"
 fi

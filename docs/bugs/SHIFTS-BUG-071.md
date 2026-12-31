@@ -30,6 +30,6 @@ The shared bundle redacts credentials, cookie values, and page text from `report
 
 ## Part C: build stamp
 
-`BuildStamp` no longer hardcodes a commit. An Xcode Run Script before Compile Sources writes the short git SHA, plus `-dirty` when the tree has changes, to `DERIVED_FILE_DIR/OutletCommit.txt`. A second script after Resources copies that value into the built Info.plist key `OutletCommit` and into the app bundle. If git is unavailable, the stamp is `unknown`. The generated stamp file is not committed.
+`BuildStamp` no longer hardcodes a commit. An Xcode Run Script before Compile Sources writes the short git SHA, plus `-dirty` when the tree has changes, to `DERIVED_FILE_DIR/OutletCommit.txt`. A second script after Resources copies that file into the app bundle. The built Info.plist is left to Xcode. If git is unavailable, the stamp is `unknown`. The generated stamp file is not committed.
 
 Problem reports, the diagnostics ready line, and the Tools build label read `BuildStamp.commit` at runtime.
