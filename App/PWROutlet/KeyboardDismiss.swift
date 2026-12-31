@@ -31,9 +31,30 @@ struct KeyboardDoneToolbar<Focus: Hashable>: ViewModifier {
     }
 }
 
+/// Tab-level Done so every number pad still gets the accessory even when a
+/// child NavigationStack toolbar does not install above the pad.
+struct KeyboardDoneResignToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        KeyboardDismiss.resign()
+                    }
+                    .accessibilityIdentifier("keyboard-done")
+                }
+            }
+    }
+}
+
 extension View {
     func keyboardDoneToolbar<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {
         modifier(KeyboardDoneToolbar(focused: focused))
+    }
+
+    func keyboardDoneToolbar() -> some View {
+        modifier(KeyboardDoneResignToolbar())
     }
 
     func dismissesKeyboardOnOutsideTap<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {

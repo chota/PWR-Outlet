@@ -443,6 +443,7 @@ extension FieldTestModel {
             var next = printer
             let typed = labHost.trimmingCharacters(in: .whitespacesAndNewlines)
             if !typed.isEmpty { next.host = typed }
+            if let port = Int(labPort), port > 0 { next.port = port }
             return next
         }
         let typed = labHost.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -450,13 +451,14 @@ extension FieldTestModel {
             labMessage = "Choose a saved printer or type one host."
             return nil
         }
+        let port = Int(labPort) ?? (labDriver == .escpos ? 9100 : 80)
         return SavedPrinter(
             label: "Typed host",
             storeNumber: effectiveStoreNumber ?? "0000",
             location: "Lab",
             driver: labDriver,
             host: typed,
-            port: labDriver == .escpos ? 9100 : 80
+            port: port
         )
     }
 

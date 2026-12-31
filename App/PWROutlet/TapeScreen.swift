@@ -38,6 +38,7 @@ struct TapeScreen: View {
             }
             .navigationTitle("Tape")
             .accessibilityIdentifier("toolkit.tape")
+            .keyboardDoneToolbar()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Clear tape") { confirmClear = true }

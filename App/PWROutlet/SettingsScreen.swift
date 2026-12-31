@@ -88,8 +88,8 @@ struct SettingsScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Settings")
-            .keyboardDoneToolbar($focusedField)
         }
+        .keyboardDoneToolbar($focusedField)
     }
 
     private func goalField(_ title: String, id: String, value: Double?, set: @escaping (Double?) -> Void) -> some View {

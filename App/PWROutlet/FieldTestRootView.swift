@@ -29,6 +29,7 @@ struct FieldTestRootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .accessibilityIdentifier("tab-settings")
         }
+        .keyboardDoneToolbar()
         .onAppear { model.start() }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in
             model.showReporter = true
@@ -55,9 +56,19 @@ struct ShakeCatcher: UIViewControllerRepresentable {
 final class ShakeController: UIViewController {
     override var canBecomeFirstResponder: Bool { true }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keyboardDidHide),
+            name: UIResponder.keyboardDidHideNotification,
+            object: nil
+        )
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        becomeFirstResponder()
+        reclaimFirstResponderIfIdle()
     }
 
     override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
@@ -65,5 +76,30 @@ final class ShakeController: UIViewController {
             NotificationCenter.default.post(name: .deviceDidShake, object: nil)
         }
         super.motionEnded(motion, with: event)
+    }
+
+    @objc private func keyboardDidHide() {
+        reclaimFirstResponderIfIdle()
+    }
+
+    private func reclaimFirstResponderIfIdle() {
+        guard view.window != nil else { return }
+        if view.window?.firstResponderTextInput == nil {
+            becomeFirstResponder()
+        }
+    }
+}
+
+private extension UIView {
+    var firstResponderTextInput: UIView? {
+        if isFirstResponder, self is UITextField || self is UITextView {
+            return self
+        }
+        for child in subviews {
+            if let found = child.firstResponderTextInput {
+                return found
+            }
+        }
+        return nil
     }
 }

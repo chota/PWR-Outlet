@@ -71,7 +71,7 @@ struct StoreScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Store")
-            .keyboardDoneToolbar($focusedField)
         }
+        .keyboardDoneToolbar($focusedField)
     }
 }

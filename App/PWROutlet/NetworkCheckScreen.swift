@@ -38,6 +38,7 @@ struct NetworkCheckScreen: View {
             }
             .navigationTitle("Network")
             .accessibilityIdentifier("toolkit.network")
+            .keyboardDoneToolbar()
         }
     }
 }

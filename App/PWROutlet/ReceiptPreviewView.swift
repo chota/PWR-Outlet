@@ -56,6 +56,7 @@ struct ReceiptPreviewView: View {
             }
             .padding()
             .navigationTitle("PWR Outlet")
+            .keyboardDoneToolbar()
             .onAppear(perform: refresh)
             .onChange(of: widthDots) { _, _ in
                 refresh()

@@ -3,6 +3,18 @@ import OutletCore
 
 struct PrinterLabScreen: View {
     @ObservedObject var model: FieldTestModel
+    @FocusState private var focusedField: Field?
+
+    enum Field: Hashable {
+        case host
+        case port
+        case width
+        case bandHeight
+        case timeout
+        case charsPerLine
+        case hex
+        case bonjour
+    }
 
     var body: some View {
         NavigationStack {
@@ -17,13 +29,22 @@ struct PrinterLabScreen: View {
                     TextField("Or type one IP or host", text: $model.labHost)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($focusedField, equals: .host)
+                    TextField("Port", text: $model.labPort)
+                        .keyboardType(.numberPad)
+                        .focused($focusedField, equals: .port)
+                        .accessibilityIdentifier("lab-port")
                     Picker("Driver for typed host", selection: $model.labDriver) {
                         Text("ESC/POS").tag(PrinterDriverKind.escpos)
                         Text("ePOS").tag(PrinterDriverKind.epos)
                     }
                 }
                 if let printer = model.selectedSavedPrinter() {
-                    PrinterSettingsSection(printer: printer, model: model)
+                    PrinterSettingsSection(
+                        printer: printer,
+                        model: model,
+                        focusedField: $focusedField
+                    )
                 }
                 Section("Port check") {
                     Text("Checks only the host above. Ports 9100, 80, 443, 515, and 631.")
@@ -58,6 +79,7 @@ struct PrinterLabScreen: View {
                     TextField("Hex bytes", text: $model.rawHex)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($focusedField, equals: .hex)
                     Button("Send raw bytes") { model.sendRawConsole() }
                         .disabled(!model.rawConfirmed)
                     ForEach(model.rawHistory, id: \.self) { line in
@@ -67,6 +89,7 @@ struct PrinterLabScreen: View {
                 Section("Bonjour browser") {
                     TextField("Optional extra type", text: $model.typedBonjour)
                         .textInputAutocapitalization(.never)
+                        .focused($focusedField, equals: .bonjour)
                     Button(model.findingPrinters ? "Stop browsing" : "Browse services") {
                         if model.findingPrinters {
                             model.stopDiscovery()
@@ -93,31 +116,85 @@ struct PrinterLabScreen: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Printer lab")
             .accessibilityIdentifier("toolkit.lab")
         }
+        .keyboardDoneToolbar($focusedField)
     }
 }
 
 private struct PrinterSettingsSection: View {
     @State var printer: SavedPrinter
     @ObservedObject var model: FieldTestModel
+    var focusedField: FocusState<PrinterLabScreen.Field?>.Binding
+    @State private var widthText = ""
+    @State private var bandText = ""
+    @State private var timeoutText = ""
+    @State private var charsText = ""
 
     var body: some View {
         Section("Printer settings") {
-            Stepper("Width \(printer.widthDots) dots", value: $printer.widthDots, in: 256...832)
+            TextField("Width", text: $widthText)
+                .keyboardType(.numberPad)
+                .focused(focusedField, equals: .width)
+                .accessibilityIdentifier("lab-width")
+                .onChange(of: widthText) { _, text in
+                    guard let width = Int(text), (256...832).contains(width) else { return }
+                    printer.widthDots = width
+                    model.updatePrinter(printer)
+                }
             Picker("Driver", selection: $printer.driver) {
                 Text("ESC/POS 9100").tag(PrinterDriverKind.escpos)
                 Text("ePOS").tag(PrinterDriverKind.epos)
             }
             Toggle("Cut", isOn: $printer.cut)
-            Stepper("Band height \(printer.bandHeight)", value: $printer.bandHeight, in: 8...512, step: 8)
-            Stepper("Timeout \(Int(printer.timeoutSeconds)) s", value: $printer.timeoutSeconds, in: 1...30)
-            Stepper("Chars per line \(printer.charsPerLine)", value: $printer.charsPerLine, in: 16...64)
+            TextField("Band height", text: $bandText)
+                .keyboardType(.numberPad)
+                .focused(focusedField, equals: .bandHeight)
+                .accessibilityIdentifier("lab-band-height")
+                .onChange(of: bandText) { _, text in
+                    guard let band = Int(text), band >= 8 else { return }
+                    printer.bandHeight = band
+                    model.updatePrinter(printer)
+                }
+            TextField("Timeout", text: $timeoutText)
+                .keyboardType(.numberPad)
+                .focused(focusedField, equals: .timeout)
+                .accessibilityIdentifier("lab-timeout")
+                .onChange(of: timeoutText) { _, text in
+                    guard let timeout = Int(text), timeout > 0 else { return }
+                    printer.timeoutSeconds = Double(timeout)
+                    model.updatePrinter(printer)
+                }
+            TextField("Chars per line", text: $charsText)
+                .keyboardType(.numberPad)
+                .focused(focusedField, equals: .charsPerLine)
+                .accessibilityIdentifier("lab-chars")
+                .onChange(of: charsText) { _, text in
+                    guard let chars = Int(text), chars > 0 else { return }
+                    printer.charsPerLine = chars
+                    model.updatePrinter(printer)
+                }
         }
-        .onChange(of: printer) { _, next in
-            model.updatePrinter(next)
+        .onChange(of: printer.driver) { _, _ in
+            model.updatePrinter(printer)
         }
-        .onAppear { printer = model.printer(id: printer.id) ?? printer }
+        .onChange(of: printer.cut) { _, _ in
+            model.updatePrinter(printer)
+        }
+        .onAppear { syncFromPrinter() }
+        .onChange(of: model.selectedPrinterID) { _, _ in
+            syncFromPrinter()
+        }
+    }
+
+    private func syncFromPrinter() {
+        printer = model.printer(id: printer.id) ?? printer
+        widthText = String(printer.widthDots)
+        bandText = String(printer.bandHeight)
+        timeoutText = String(Int(printer.timeoutSeconds))
+        charsText = String(printer.charsPerLine)
     }
 }
