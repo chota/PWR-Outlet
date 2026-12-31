@@ -56,6 +56,16 @@ final class FieldTestModel: ObservableObject {
     @Published var logFilter = "All"
     @Published var reports: [ProblemReport] = []
     @Published var showReporter = false
+    @Published var reportKind: OnDemandReportKind?
+    @Published var reportGathering = false
+    @Published var reportPercent = 0
+    @Published var reportStep = ""
+    @Published var reportMessage = ""
+    @Published var reportPreview: RenderedReceipt?
+    @Published var reportPrepared: PreparedReportPrint?
+    @Published var mbrDate = ReportCalendar.yesterday(from: Date())
+    @Published var mbrGoals = MBRGoalsTable.load()
+    var lastReportOutcome: ReportGatherOutcome?
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
@@ -71,6 +81,10 @@ final class FieldTestModel: ObservableObject {
     private var session = StoreSessionState()
     private var lastFix: StoreFixResult?
     private var sessionGate = PWRSessionGate()
+    private var reportCancel = ReportCancelFlag()
+    var reportSessionOverride: PWRReportSession?
+    var reportTransportOverride: PrinterTransport?
+    var reportAllowLoopback = false
 
     init(
         credentials: PWRCredentialStoring = KeychainCredentialStore(),
@@ -88,6 +102,11 @@ final class FieldTestModel: ObservableObject {
 
     var effectiveStoreNumber: String? {
         session.effectiveStoreNumber
+    }
+
+    /// Shared picked store. Reports read this value, not a typed field or location.
+    var pickedStoreNumber: String? {
+        effectiveStoreNumber
     }
 
     func start() {
@@ -262,6 +281,142 @@ final class FieldTestModel: ObservableObject {
 
     func useStoreForTesting(_ store: String) {
         session.overrideStoreNumber = store
+    }
+
+    func startReport(_ kind: OnDemandReportKind) {
+        guard !reportGathering else { return }
+        guard let store = pickedStoreNumber else {
+            reportMessage = "Pick a store first."
+            return
+        }
+        if kind == .mbrGoals, ReportCalendar.isTodayOrFuture(mbrDate, now: Date()) {
+            reportMessage = "Pick a past day. Today and future dates are not available."
+            return
+        }
+        reportKind = kind
+        reportGathering = true
+        reportPercent = 0
+        reportStep = "Starting"
+        reportMessage = ""
+        reportPreview = nil
+        reportPrepared = nil
+        reportCancel = ReportCancelFlag()
+        let cancel = reportCancel
+        let date = mbrDate
+        let goals = mbrGoals
+        Task {
+            let reader: PWRReportSession
+            if let reportSessionOverride {
+                reader = reportSessionOverride
+            } else {
+                if await pwr.signedIn == false {
+                    reportGathering = false
+                    reportMessage = "Sign in to PWR first."
+                    return
+                }
+                reader = pwr
+            }
+            let gatherer = ReportGatherer(session: reader, goals: goals, now: Date())
+            let outcome = await gatherer.gather(
+                kind: kind,
+                store: store,
+                mbrDate: date,
+                cancel: cancel,
+                progress: { progress in
+                    Task { @MainActor in
+                        self.reportPercent = progress.percent
+                        self.reportStep = progress.step
+                    }
+                }
+            )
+            reportGathering = false
+            lastReportOutcome = outcome
+            switch outcome {
+            case .cancelled:
+                reportMessage = "Report cancelled."
+                reportPreview = nil
+                reportPrepared = nil
+            case .failed(let reason):
+                reportMessage = reason
+                reportPreview = nil
+                reportPrepared = nil
+            default:
+                renderCurrentReport()
+            }
+        }
+    }
+
+    func cancelReport() {
+        reportCancel.cancel()
+        reportStep = "Cancelling after the current read"
+    }
+
+    func refreshReportPreview() {
+        renderCurrentReport()
+    }
+
+    private func renderCurrentReport() {
+        guard let outcome = lastReportOutcome else { return }
+        do {
+            let printer = selectedPrinter()
+            let width = printer?.widthDots ?? PrinterCatalog.defaultWidthDots
+            guard let receipt = try OnDemandReportRender.render(outcome, widthDots: width) else {
+                reportMessage = "The report could not be rendered."
+                return
+            }
+            reportPreview = receipt
+            if let printer {
+                reportPrepared = ReportPrintPath.prepare(receipt: receipt, printer: printer)
+            } else {
+                reportPrepared = nil
+            }
+            reportPercent = 100
+            reportStep = "Preview ready"
+            reportMessage = printer == nil ? "Choose a printer, then tap Print." : ""
+        } catch {
+            reportMessage = "The report could not be rendered."
+        }
+    }
+
+    func printReport() {
+        guard let prepared = reportPrepared ?? reportPreview.flatMap({ receipt in
+            selectedPrinter().map { ReportPrintPath.prepare(receipt: receipt, printer: $0) }
+        }) else {
+            reportMessage = "Gather a report first."
+            return
+        }
+        reportMessage = "Sending report…"
+        let transport = reportTransportOverride ?? transport
+        let allowLoopback = reportAllowLoopback
+        Task {
+            let result = await ReportPrintPath.send(
+                prepared: prepared,
+                transport: transport,
+                allowLoopback: allowLoopback
+            )
+            switch result {
+            case .printed:
+                reportMessage = "Printed on \(prepared.printer.label)."
+            case .sentUnconfirmed:
+                reportMessage = "Sent to \(prepared.printer.label)."
+            case .failed(let failure):
+                reportMessage = failure.plainMessage
+            case .unknown:
+                reportMessage = "The printer did not confirm the job."
+            }
+        }
+    }
+
+    func saveMBRGoals(_ table: MBRGoalsTable) {
+        var next = table
+        next.markEdited()
+        mbrGoals = next
+        next.save()
+    }
+
+    func selectedPrinter() -> SavedPrinter? {
+        guard let id = selectedPrinterID else { return printers.first }
+        return printers.first(where: { $0.id == id }) ?? printers.first
     }
 
     func startDiscovery() {

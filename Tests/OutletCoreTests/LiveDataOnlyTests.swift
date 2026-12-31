@@ -25,12 +25,19 @@ final class LiveDataOnlyTests: XCTestCase {
             "stores.fixture",
             "Fixture receipt",
             "pwr_user_fixture",
+            "p3-mco",
+            "p4-club-time",
+            "p5-mbb",
         ]
         let fixtureNames = [
             "p1-callout.input.json",
             "p1-callout.expected.txt",
             "p1-doubles.input.json",
             "stores.fixture.json",
+            "p3-mco.input.json",
+            "p3-mco.expected.txt",
+            "p4-club-time.input.json",
+            "p4-club-time.expected.json",
         ]
 
         let files = try FileManager.default.subpathsOfDirectory(atPath: appRoot.path)

@@ -18,6 +18,10 @@ final class FakePWRServer: @unchecked Sendable {
     var loggedOutOnce = false
     var storeListJSON = #"{"d":"[{\"ScopeCode\":\"sr_2801\",\"Name\":\"Store-2801\"},{\"ScopeCode\":\"sr_2727\",\"Name\":\"Store-2727\"},{\"ScopeCode\":\"area_1\",\"Name\":\"Area\"}]"}"#
     var gridStoreOnly: String?
+    var keysStoreOnly: String?
+    var keysDelayMilliseconds: Int = 0
+    var keysSummaryHTML: ((String) -> String)?
+    var loadAndGoHTML: ((String) -> String)?
 
     private var serverFD: Int32 = -1
     private let lock = NSLock()
@@ -115,6 +119,9 @@ final class FakePWRServer: @unchecked Sendable {
             return redirect("/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1")
         }
         if method == "GET", path == "/PWR/MobileJS/MobileKeys.aspx" {
+            if target.contains("RPT=4") || target.contains("RPT=710") {
+                return html(FakePWRPages.shell)
+            }
             return html(FakePWRPages.salesGrid)
         }
         if method == "GET", path.hasSuffix("/GetScopeOptionsJSON") {
@@ -130,6 +137,17 @@ final class FakePWRServer: @unchecked Sendable {
         }
         if method == "POST", path == "/PWR/MobileJS/MobileKeys.aspx" {
             if conflictOnRead { return html(FakePWRPages.conflict) }
+            if target.contains("RPT=4") || target.contains("RPT=710") {
+                if keysDelayMilliseconds > 0 {
+                    Thread.sleep(forTimeInterval: Double(keysDelayMilliseconds) / 1000.0)
+                }
+                if target.contains("RPT=710") {
+                    let html = loadAndGoHTML?(target + "\n" + body) ?? FakePWRPages.loadAndGo(store: keysStoreOnly ?? "2801")
+                    return text(html, type: "text/plain")
+                }
+                let html = keysSummaryHTML?(target + "\n" + body) ?? FakePWRPages.keysSummary(store: keysStoreOnly ?? "2801")
+                return text(html, type: "text/plain")
+            }
             if let only = gridStoreOnly {
                 return text(FakePWRPages.salesGrid(onlyStore: only), type: "text/plain")
             }

@@ -1,0 +1,213 @@
+import Foundation
+
+public struct KeysSummaryRow: Equatable, Sendable {
+    public var store: String
+    public var royaltySales: String?
+    public var orderCount: String?
+    public var foodVariance: String?
+    public var eadt: String?
+    public var singlesPct: String?
+    public var extPct: String?
+    public var avgLoad: String?
+    public var avgWait: String?
+    public var clubTime: String?
+    public var rangeShown: String?
+
+    public init(
+        store: String,
+        royaltySales: String? = nil,
+        orderCount: String? = nil,
+        foodVariance: String? = nil,
+        eadt: String? = nil,
+        singlesPct: String? = nil,
+        extPct: String? = nil,
+        avgLoad: String? = nil,
+        avgWait: String? = nil,
+        clubTime: String? = nil,
+        rangeShown: String? = nil
+    ) {
+        self.store = store
+        self.royaltySales = royaltySales
+        self.orderCount = orderCount
+        self.foodVariance = foodVariance
+        self.eadt = eadt
+        self.singlesPct = singlesPct
+        self.extPct = extPct
+        self.avgLoad = avgLoad
+        self.avgWait = avgWait
+        self.clubTime = clubTime
+        self.rangeShown = rangeShown
+    }
+}
+
+public struct LoadAndGoFooters: Equatable, Sendable {
+    public var store: String
+    public var actualInsiders: String?
+    public var actualDrivers: String?
+
+    public init(store: String, actualInsiders: String? = nil, actualDrivers: String? = nil) {
+        self.store = store
+        self.actualInsiders = actualInsiders
+        self.actualDrivers = actualDrivers
+    }
+
+    public var hoursSum: Double? {
+        guard let insiders = ReportNumber.parse(actualInsiders),
+              let drivers = ReportNumber.parse(actualDrivers)
+        else {
+            return nil
+        }
+        return insiders + drivers
+    }
+}
+
+public enum KeysDateScope: Equatable, Sendable {
+    case latestDate
+    case weekToDate
+    case periodWeeksToDate
+    case custom(Date)
+
+    public var optionName: String {
+        switch self {
+        case .latestDate: return "LatestDate"
+        case .weekToDate: return "WeekToDate"
+        case .periodWeeksToDate: return "PeriodWeeksToDate"
+        case .custom: return "Custom"
+        }
+    }
+
+    public var customDay: Date? {
+        if case .custom(let day) = self { return day }
+        return nil
+    }
+}
+
+public enum KeysReportParse {
+    public static func summaryRow(from html: String, expectedStore: String) -> KeysSummaryRow? {
+        let grid = DXGrid.parse(html)
+        guard let storeIndex = grid.headers.firstIndex(of: "Store") else { return nil }
+        guard let row = grid.rows.first(where: { storeIndex < $0.count && $0[storeIndex] == expectedStore }) else {
+            return nil
+        }
+        func cell(_ names: [String]) -> String? {
+            for name in names {
+                if let index = grid.headers.firstIndex(of: name), index < row.count {
+                    let value = row[index]
+                    return value.isEmpty ? nil : value
+                }
+            }
+            return nil
+        }
+        return KeysSummaryRow(
+            store: row[storeIndex],
+            royaltySales: cell(["Royalty Sales (Tot)", "Royalty Sales"]),
+            orderCount: cell(["Order Count"]),
+            foodVariance: cell(["Food Variance"]),
+            eadt: cell(["eADT"]),
+            singlesPct: cell(["% of Orders in Singles"]),
+            extPct: cell(["% of Est Extreme Deliveries"]),
+            avgLoad: cell(["Avg Order Load Time"]),
+            avgWait: cell(["Avg Wait Time"]),
+            clubTime: cell(["Club Time"]),
+            rangeShown: rangeShown(in: html)
+        )
+    }
+
+    public static func shownStore(from html: String) -> String? {
+        let grid = DXGrid.parse(html)
+        guard let storeIndex = grid.headers.firstIndex(of: "Store") else { return nil }
+        return grid.rows.first.flatMap { storeIndex < $0.count ? $0[storeIndex] : nil }
+    }
+
+    public static func loadAndGoFooters(from html: String, expectedStore: String) -> LoadAndGoFooters? {
+        let grid = DXGrid.parse(html)
+        let insiders = footerValue(grid, header: "Actual Insiders")
+        let drivers = footerValue(grid, header: "Actual Del Expert")
+        if insiders == nil && drivers == nil && shownStore(from: html) != expectedStore {
+            return nil
+        }
+        return LoadAndGoFooters(
+            store: shownStore(from: html) ?? expectedStore,
+            actualInsiders: insiders,
+            actualDrivers: drivers
+        )
+    }
+
+    public static func rangeShown(in html: String) -> String? {
+        let text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        if let match = text.range(of: #"\d{1,2}/\d{1,2}\s*[–-]\s*\d{1,2}/\d{1,2}"#, options: .regularExpression) {
+            return String(text[match]).replacingOccurrences(of: " ", with: "")
+        }
+        if let match = text.range(of: #"Mon\s+\d{1,2}/\d{1,2}\s*[–-]\s*[A-Za-z]{3}\s+\d{1,2}/\d{1,2}"#, options: .regularExpression) {
+            return String(text[match])
+        }
+        return nil
+    }
+
+    private static func footerValue(_ grid: DXGrid, header: String) -> String? {
+        guard let index = grid.headers.firstIndex(of: header) else { return nil }
+        for row in grid.footers {
+            if index < row.count {
+                let value = row[index]
+                if !value.isEmpty { return value }
+            }
+        }
+        return nil
+    }
+}
+
+struct DXGrid {
+    var headers: [String]
+    var rows: [[String]]
+    var footers: [[String]]
+
+    static func parse(_ html: String) -> DXGrid {
+        DXGrid(
+            headers: cells(html, pattern: #"class="[^"]*dxgvHeader[^"]*"[^>]*>(.*?)</t[dh]>"#),
+            rows: rows(html, rowClass: "dxgvDataRow"),
+            footers: rows(html, rowClass: "dxgvFooter") + footerRow(html)
+        )
+    }
+
+    private static func footerRow(_ html: String) -> [[String]] {
+        guard let range = html.range(of: "DXFooterRow") ?? html.range(of: "dxgvFooter") else { return [] }
+        let tail = String(html[range.lowerBound...])
+        let end = tail.range(of: "</table>")?.lowerBound ?? tail.endIndex
+        let block = String(tail[..<end])
+        let values = cells(block, pattern: #"class="[^"]*dxgv[^"]*"[^>]*>(.*?)</t[dh]>"#)
+        return values.isEmpty ? [] : [values]
+    }
+
+    private static func rows(_ html: String, rowClass: String) -> [[String]] {
+        guard let regex = try? NSRegularExpression(
+            pattern: "\(NSRegularExpression.escapedPattern(for: rowClass))[\\s\\S]*?</tr>",
+            options: [.caseInsensitive]
+        ) else {
+            return []
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        return regex.matches(in: html, options: [], range: range).compactMap { match in
+            guard let rowRange = Range(match.range, in: html) else { return nil }
+            let values = cells(String(html[rowRange]), pattern: #"class="[^"]*dxgv[^"]*"[^>]*>(.*?)</td>"#)
+            return values.isEmpty ? nil : values
+        }
+    }
+
+    private static func cells(_ html: String, pattern: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+            return []
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        var values = regex.matches(in: html, options: [], range: range).compactMap { match -> String? in
+            guard match.numberOfRanges > 1, let inner = Range(match.range(at: 1), in: html) else { return nil }
+            return String(html[inner])
+                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "&nbsp;", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        while values.last?.isEmpty == true {
+            values.removeLast()
+        }
+        return values
+    }
+}

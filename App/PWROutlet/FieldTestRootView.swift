@@ -13,6 +13,9 @@ struct FieldTestRootView: View {
             PrintersScreen(model: model)
                 .tabItem { Label("Printers", systemImage: "printer") }
                 .accessibilityIdentifier("tab-printers")
+            ReportsScreen(model: model)
+                .tabItem { Label("Reports", systemImage: "doc.text") }
+                .accessibilityIdentifier("tab-reports")
             PrinterLabScreen(model: model)
                 .tabItem { Label("Lab", systemImage: "wrench") }
             NetworkCheckScreen(model: model)

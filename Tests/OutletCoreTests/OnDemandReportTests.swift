@@ -1,0 +1,294 @@
+import Foundation
+import XCTest
+@testable import OutletCore
+
+final class OnDemandReportTests: XCTestCase {
+    func testP3FixturePagesRenderExpectedText() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = try KeysFixturePages.p3Pages()
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T08:02:00-06:00")!
+        let gatherer = ReportGatherer(session: session, goals: .confirmedDefaults, now: now)
+        var percents: [Int] = []
+        let outcome = await gatherer.gather(
+            kind: .dailyMetrics,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { percents.append($0.percent) }
+        )
+        guard case .dailyMetrics(let report) = outcome else {
+            return XCTFail("expected daily metrics, got \(outcome)")
+        }
+        let expected = try String(contentsOf: FixtureSupport.fixtureURL("p3-mco.expected.txt"), encoding: .utf8)
+            .trimmingCharacters(in: .newlines)
+        XCTAssertEqual(report.lines().joined(separator: "\n"), expected)
+        XCTAssertEqual(percents.first, 0)
+        XCTAssertEqual(percents.last, 100)
+        XCTAssertEqual(Set(percents).count > 2, true)
+        let rendered = try report.render(widthDots: 512)
+        XCTAssertEqual(rendered.width, 512)
+        XCTAssertTrue(rendered.pixels.allSatisfy { $0 == 0 || $0 == 1 })
+        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("sr_2801") || $0.body.contains("sr_2801") }))
+    }
+
+    func testP4FixturePagesMatchExpectedCells() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = try KeysFixturePages.p4Pages()
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-09T10:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, goals: .confirmedDefaults, now: now)
+        var steps: [String] = []
+        let outcome = await gatherer.gather(
+            kind: .clubTime,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { steps.append($0.step) }
+        )
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        let expected = try loadP4Expected()
+        let cells = expected["cells"] as! [String: Any]
+        assertCells(report.lastWeek, cells["last_week"] as! [String: [String]])
+        assertCells(report.thisWeek, cells["this_week"] as! [String: [String]])
+        XCTAssertEqual(report.footerLines, (expected["text"] as! [String: Any])["footer"] as! [String])
+        let rendered = try P4ClubTimeRenderer.render(report, widthDots: 576)
+        XCTAssertEqual(rendered.width, 576)
+        XCTAssertEqual(rendered.height, 1358)
+        XCTAssertTrue(rendered.pixels.allSatisfy { $0 == 0 || $0 == 1 })
+        XCTAssertTrue(steps.contains(where: { $0.contains("of") }))
+    }
+
+    func testMBRGoalsDefaultsEditFooterAndEquality() throws {
+        let defaults = MBRGoalsTable.confirmedDefaults
+        XCTAssertEqual(defaults.days[0].sales, 1800)
+        XCTAssertEqual(defaults.days[4].loadMinutes, 7)
+        XCTAssertEqual(defaults.days[5].extremesPct, 10)
+        XCTAssertEqual(defaults.foodVariancePct, 0.4)
+        XCTAssertEqual(defaults.splh, 60.39)
+        XCTAssertEqual(defaults.weekSales, 23000)
+        XCTAssertEqual(defaults.footerLine, "Goals as of 12/30/2026")
+
+        var edited = defaults
+        edited.days[0].sales = 1900
+        edited.markEdited(on: ReportCalendar.parseISODate("2027-01-02")!)
+        XCTAssertEqual(edited.footerLine, "Goals as of 1/2/2027")
+
+        let monday = ReportCalendar.parseISODate("2027-01-04")!
+        let summary = KeysSummaryRow(
+            store: "9001",
+            royaltySales: "1800",
+            foodVariance: "0.4",
+            eadt: "20.0",
+            extPct: "0",
+            avgLoad: "3.0"
+        )
+        let load = LoadAndGoFooters(store: "9001", actualInsiders: "20.0", actualDrivers: "10.0")
+        let report = MBRGoalsDayReport.build(
+            store: "9001",
+            date: monday,
+            summary: summary,
+            loadAndGo: load,
+            goals: defaults
+        )
+        XCTAssertEqual(report.title, "MBR Goals")
+        XCTAssertEqual(report.rows.first(where: { $0.kind == .sales })?.missed, false)
+        XCTAssertEqual(report.rows.first(where: { $0.kind == .foodVar })?.missed, false)
+        XCTAssertEqual(report.rows.first(where: { $0.kind == .splh })?.actualText, "$60.00")
+        XCTAssertTrue(report.footerLines.contains("Goals as of 12/30/2026"))
+
+        let zeroHours = MBRGoalsDayReport.build(
+            store: "9001",
+            date: monday,
+            summary: summary,
+            loadAndGo: LoadAndGoFooters(store: "9001", actualInsiders: "0", actualDrivers: "0"),
+            goals: defaults
+        )
+        XCTAssertEqual(zeroHours.rows.first(where: { $0.kind == .splh })?.actualText, "?")
+
+        var missing = defaults
+        missing.days[0].sales = nil
+        let missingReport = MBRGoalsDayReport.build(
+            store: "9001",
+            date: monday,
+            summary: summary,
+            loadAndGo: load,
+            goals: missing
+        )
+        XCTAssertEqual(missingReport.rows.first(where: { $0.kind == .sales })?.goalText, "–")
+        XCTAssertNil(missingReport.rows.first(where: { $0.kind == .sales })?.missed)
+        XCTAssertTrue(missingReport.footerLines.contains("No goal set"))
+
+        let rendered = try MBRGoalsRenderer.render(report, widthDots: 512)
+        XCTAssertEqual(rendered.width, 512)
+        XCTAssertTrue(rendered.pixels.allSatisfy { $0 == 0 || $0 == 1 })
+        XCTAssertTrue(rendered.text.contains("MBR Goals"))
+        XCTAssertFalse(rendered.text.contains("1800"))
+    }
+
+    func testMBRGatherReadsSummaryAndLoadAndGo() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { _ in
+            KeysFixturePages.keysSummary(
+                store: "2801",
+                royalty: "1800",
+                food: "0.4",
+                eadt: "20.0",
+                ext: "0",
+                load: "3.0"
+            )
+        }
+        server.loadAndGoHTML = { _ in
+            KeysFixturePages.loadAndGo(store: "2801", insiders: "20.0", drivers: "10.0")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-05T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, goals: .confirmedDefaults, now: now)
+        var percents: [Int] = []
+        let outcome = await gatherer.gather(
+            kind: .mbrGoals,
+            store: "2801",
+            mbrDate: ReportCalendar.parseISODate("2027-01-04"),
+            cancel: ReportCancelFlag(),
+            progress: { percents.append($0.percent) }
+        )
+        guard case .mbrGoals(let report) = outcome else {
+            return XCTFail("expected MBR Goals, got \(outcome)")
+        }
+        XCTAssertEqual(report.rows.first(where: { $0.kind == .sales })?.actualText, "$1,800")
+        XCTAssertEqual(report.rows.first(where: { $0.kind == .splh })?.actualText, "$60.00")
+        XCTAssertEqual(percents.first, 0)
+        XCTAssertEqual(percents.last, 100)
+        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("RPT=710") }))
+        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("RPT=4") }))
+    }
+
+    func testTodayIsRefusedForMBRGoals() async throws {
+        let server = try FakePWRServer()
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(
+            kind: .mbrGoals,
+            store: "2801",
+            mbrDate: ReportCalendar.startOfDay(now),
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        XCTAssertEqual(outcome, .failed("Pick a past day. Today and future dates are not available."))
+    }
+
+    func testMissingDayPrintsQuestionMark() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            if request.contains("12/28/2026") {
+                return KeysFixturePages.keysSummary(store: "2801", wait: "")
+            }
+            return KeysFixturePages.keysSummary(store: "2801")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-09T10:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(
+            kind: .clubTime,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time")
+        }
+        XCTAssertEqual(report.lastWeek[0].cells[2], .unreadable)
+        XCTAssertTrue(report.footerLines.contains("? = day in, value unreadable."))
+    }
+
+    func testStoreMismatchRetriesOnceThenFailsReport() async throws {
+        let server = try FakePWRServer()
+        server.keysStoreOnly = "2727"
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(
+            kind: .dailyMetrics,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        XCTAssertEqual(outcome, .failed("PWR shows store 2727, expected 2801"))
+        let posts = server.requests.filter { $0.method == "POST" && $0.url.contains("RPT=4") }.count
+        XCTAssertEqual(posts, 2)
+    }
+
+    func testCancelStopsAfterCurrentAction() async throws {
+        let server = try FakePWRServer()
+        server.keysDelayMilliseconds = 80
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-09T10:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let cancel = ReportCancelFlag()
+        let outcome = await gatherer.gather(
+            kind: .clubTime,
+            store: "2801",
+            cancel: cancel,
+            progress: { progress in
+                if progress.completed >= 2 {
+                    cancel.cancel()
+                }
+            }
+        )
+        XCTAssertEqual(outcome, .cancelled)
+        let posts = server.requests.filter { $0.method == "POST" && $0.url.contains("RPT=4") }.count
+        XCTAssertLessThan(posts, 12)
+    }
+
+    func testPrintPathEncodesPreviewBitmap() throws {
+        let report = P4ClubTimeReport.build(store: "2801", latest: ReportCalendar.parseISODate("2027-01-08")!, days: [:])
+        let receipt = try P4ClubTimeRenderer.render(report, widthDots: 512)
+        let printer = SavedPrinter(
+            label: "2801 - Cut Table",
+            storeNumber: "2801",
+            location: "Cut Table",
+            driver: .escpos,
+            host: "127.0.0.1",
+            port: 9100,
+            widthDots: 512
+        )
+        let prepared = ReportPrintPath.prepare(receipt: receipt, printer: printer)
+        XCTAssertEqual(prepared.receipt.pixels, receipt.pixels)
+        XCTAssertFalse(prepared.encoded.isEmpty)
+        XCTAssertEqual(prepared.encoded, ESCPOSEncoder.encode(receipt: receipt, cut: true, bandHeight: printer.bandHeight))
+    }
+
+    private func signedIn(_ server: FakePWRServer) async -> PWRNativeSession {
+        let queue = PWRActionQueue(clock: ImmediateReportClock())
+        await queue.setWait(.off)
+        let session = PWRNativeSession(baseURL: server.baseURL, queue: queue)
+        let status = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
+        XCTAssertEqual(status, .ok)
+        return session
+    }
+
+    private func loadP4Expected() throws -> [String: Any] {
+        let data = try Data(contentsOf: FixtureSupport.fixtureURL("p4-club-time.expected.json"))
+        return try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    }
+
+    private func assertCells(_ rows: [P4DayRow], _ expected: [String: [String]]) {
+        for row in rows {
+            let labels = row.cells.map(P4ClubTimeRenderer.cellLabel)
+            XCTAssertEqual(labels, expected[row.label], row.label)
+        }
+    }
+}
+
+private struct ImmediateReportClock: PWRClock {
+    func now() -> Date { Date() }
+    func sleep(milliseconds: Int) async {}
+}

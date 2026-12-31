@@ -262,6 +262,7 @@ public enum PWRFirewall {
         "/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser",
         "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
         "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2",
+        "/PWR/MobileJS/MobileKeys.aspx?RPT=710&RGID=2",
         "/PWR/KeysOrderDetail.aspx?RGID=2",
         "/PWR/MobileJS/MobileKeys.aspx?RPT=75080&RGID=2",
         "/PWR/KeysDailyLaborVariance.aspx?RGID=2",
@@ -479,17 +480,17 @@ public actor PWRNativeSession {
     public private(set) var latchStatus: PWRSessionStatus?
     public private(set) var accessibleStores: [String] = []
     public private(set) var lastSales: PWRSalesValues?
-    public private(set) var lastPageHTML = ""
-    public private(set) var lastPagePath = ""
-    public private(set) var requests: [PWRRecordedRequest] = []
-    public private(set) var logLines: [String] = []
+    public internal(set) var lastPageHTML = ""
+    public internal(set) var lastPagePath = ""
+    public internal(set) var requests: [PWRRecordedRequest] = []
+    public internal(set) var logLines: [String] = []
     public private(set) var idleReloginCount = 0
     public private(set) var overrides = SelectorOverrideStore()
 
-    private let baseURL: URL
-    private var session: URLSession
-    private let queue: PWRActionQueue
-    private var login: PWRLogin?
+    let baseURL: URL
+    var session: URLSession
+    let queue: PWRActionQueue
+    var login: PWRLogin?
     private var hiddenFieldsHTML = ""
     private var generation = 0
 

@@ -24,12 +24,14 @@
 		A1D3A06BFF10AD7151FF6614 /* PrinterLabScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */; };
 		C15B1E01660BB58406704A5A /* PrintersScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */; };
 		C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */; };
+		FA3E5E71CB6F557963013922 /* ReportsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD89C89F6D81C4507592D70B /* ReportsScreen.swift */; };
 		47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */; };
 		660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10682CB1A234C9B020F8B913 /* StoreScreen.swift */; };
 		D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99456168534750D9D1F1955 /* ToolsScreen.swift */; };
 		7C97CBF4AE6FFD70341797C7 /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 		3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */; };
 		EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */; };
+		386BB2466BC75219F0572B8E /* OnDemandReportSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E808080DC091FCCDBCBC01 /* OnDemandReportSimulatorTests.swift */; };
 		2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */; };
 		DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */ = {isa = PBXBuildFile; fileRef = C2D2B221F537393B7E084861 /* pwr-login.html */; };
 		FD535B759A0B91051A071FDB /* pwr-sales-9001.html in Resources */ = {isa = PBXBuildFile; fileRef = 412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */; };
@@ -60,12 +62,14 @@
 		D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrinterLabScreen.swift"; path = "App/PWROutlet/PrinterLabScreen.swift"; sourceTree = SOURCE_ROOT; };
 		8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrintersScreen.swift"; path = "App/PWROutlet/PrintersScreen.swift"; sourceTree = SOURCE_ROOT; };
 		2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptPreviewView.swift"; path = "App/PWROutlet/ReceiptPreviewView.swift"; sourceTree = SOURCE_ROOT; };
+		AD89C89F6D81C4507592D70B /* ReportsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReportsScreen.swift"; path = "App/PWROutlet/ReportsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsScreen.swift"; path = "App/PWROutlet/SettingsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		10682CB1A234C9B020F8B913 /* StoreScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreScreen.swift"; path = "App/PWROutlet/StoreScreen.swift"; sourceTree = SOURCE_ROOT; };
 		D99456168534750D9D1F1955 /* ToolsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ToolsScreen.swift"; path = "App/PWROutlet/ToolsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		98817DE51F0835E77169375A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "App/PWROutlet/Info.plist"; sourceTree = SOURCE_ROOT; };
 		02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldToolkitSimulatorTests.swift"; path = "Tests/PWROutletAppTests/FieldToolkitSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainSimulatorTests.swift"; path = "Tests/PWROutletAppTests/KeychainSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
+		E0E808080DC091FCCDBCBC01 /* OnDemandReportSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OnDemandReportSimulatorTests.swift"; path = "Tests/PWROutletAppTests/OnDemandReportSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWRReaderSimulatorTests.swift"; path = "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		C2D2B221F537393B7E084861 /* pwr-login.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-login.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-login.html"; sourceTree = SOURCE_ROOT; };
 		412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9001.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html"; sourceTree = SOURCE_ROOT; };
@@ -139,12 +143,14 @@
 				D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */,
 				8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */,
 				2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */,
+				AD89C89F6D81C4507592D70B /* ReportsScreen.swift */,
 				6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */,
 				10682CB1A234C9B020F8B913 /* StoreScreen.swift */,
 				D99456168534750D9D1F1955 /* ToolsScreen.swift */,
 				98817DE51F0835E77169375A /* Info.plist */,
 				02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */,
 				4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */,
+				E0E808080DC091FCCDBCBC01 /* OnDemandReportSimulatorTests.swift */,
 				5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */,
 				C2D2B221F537393B7E084861 /* pwr-login.html */,
 				412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */,
@@ -322,6 +328,7 @@
 				A1D3A06BFF10AD7151FF6614 /* PrinterLabScreen.swift in Sources */,
 				C15B1E01660BB58406704A5A /* PrintersScreen.swift in Sources */,
 				C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */,
+				FA3E5E71CB6F557963013922 /* ReportsScreen.swift in Sources */,
 				47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */,
 				660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */,
 				D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */,
@@ -334,6 +341,7 @@
 			files = (
 				3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */,
 				EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */,
+				386BB2466BC75219F0572B8E /* OnDemandReportSimulatorTests.swift in Sources */,
 				2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
