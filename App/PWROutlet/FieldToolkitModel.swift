@@ -300,7 +300,7 @@ extension FieldTestModel {
                 accessibleStores = []
                 return
             }
-            signInState = signedIn ? "Signed in" : "Signed out"
+            signInState = signedIn ? PWRSignInCopy.signedIn : (pwrStatus.isEmpty ? "Signed out" : pwrStatus)
             cookieLines = await pwr.cookieSummaries()
             pwrPath = await pwr.lastPagePath
             accessibleStores = StorePick.choices(accessible: await pwr.accessibleStores)

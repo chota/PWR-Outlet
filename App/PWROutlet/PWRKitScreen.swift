@@ -9,6 +9,12 @@ struct PWRKitScreen: View {
             Section("Session") {
                 Text(model.pwrUserLabel)
                 Text("Sign-in: \(model.signInState)")
+                if model.signingIn {
+                    ProgressView()
+                        .accessibilityIdentifier("toolkit-pwr-sign-in-progress")
+                }
+                Text(model.pwrStatus)
+                    .accessibilityIdentifier("toolkit-pwr-sign-in-status")
                 Text(model.pickedStore.map { "Store \($0)" } ?? "Pick a store first")
                 if model.accessibleStores.isEmpty {
                     Text("No store list yet.")
