@@ -194,6 +194,7 @@ struct ReporterSheet: View {
                 }
             }
             .navigationTitle("Report a problem")
+            .accessibilityIdentifier("reporter-sheet")
             .onAppear {
                 screenshot = captureScreen()
                 model.reporterSaveMessage = ""

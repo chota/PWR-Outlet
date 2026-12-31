@@ -1,0 +1,83 @@
+import XCTest
+
+final class ShakeReporterUITests: XCTestCase {
+    func testShakeOnStoreOpensReporter() {
+        let app = launchApp()
+        openTab(app, label: "Store", identifier: "tab-store")
+        simulateShake(app)
+        assertReporterOpen(app)
+    }
+
+    func testShakeOnSettingsOpenedThroughMoreOpensReporter() {
+        let app = launchApp()
+        openTab(app, label: "Settings", identifier: "tab-settings")
+        XCTAssertTrue(app.buttons["settings-pwr-sign-in"].waitForExistence(timeout: 5))
+        simulateShake(app)
+        assertReporterOpen(app)
+    }
+
+    func testShakeInsideReporterSheetDoesNotCrash() {
+        let app = launchApp()
+        openTab(app, label: "Tools", identifier: "Tools")
+        let report = app.buttons["Report a problem"]
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+        report.tap()
+        assertReporterOpen(app)
+        simulateShake(app)
+        assertReporterOpen(app)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    func testShakeWithKeyboardUpOpensReporter() {
+        let app = launchApp()
+        openTab(app, label: "Store", identifier: "tab-store")
+        let field = app.textFields["store-pwr-username"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        XCTAssertGreaterThan(app.keyboards.count, 0, "software keyboard should be visible")
+        simulateShake(app)
+        assertReporterOpen(app)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    private func launchApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ui-testing", "-simulate-shake"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Store"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["simulate-shake"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    private func simulateShake(_ app: XCUIApplication) {
+        let button = app.buttons["simulate-shake"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        button.tap()
+    }
+
+    private func assertReporterOpen(_ app: XCUIApplication) {
+        XCTAssertTrue(
+            app.navigationBars["Report a problem"].waitForExistence(timeout: 5),
+            "Shake should open the problem reporter"
+        )
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    private func openTab(_ app: XCUIApplication, label: String, identifier: String) {
+        if tapIfPresent(app.tabBars.buttons[label]) { return }
+        if tapIfPresent(app.tabBars.buttons[identifier]) { return }
+        let more = app.tabBars.buttons["More"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "More should appear when \(label) is not on the tab bar")
+        more.tap()
+        if tapIfPresent(app.tables.cells[label]) { return }
+        if tapIfPresent(app.tables.staticTexts[label]) { return }
+        if tapIfPresent(app.buttons[label]) { return }
+        XCTFail("\(label) should be on the tab bar or in the More list")
+    }
+
+    private func tapIfPresent(_ element: XCUIElement) -> Bool {
+        guard element.waitForExistence(timeout: 2) else { return false }
+        element.tap()
+        return true
+    }
+}

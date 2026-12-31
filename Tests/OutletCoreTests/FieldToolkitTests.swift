@@ -192,8 +192,15 @@ final class FieldToolkitTests: XCTestCase {
         let source = try String(contentsOf: root.appendingPathComponent("App/PWROutlet/FieldTestRootView.swift"), encoding: .utf8)
         XCTAssertFalse(source.contains("object_setClass"))
         XCTAssertFalse(source.contains("becomeFirstResponder"))
-        XCTAssertTrue(source.contains("outletMotionEnded"))
+        XCTAssertFalse(source.contains("method_exchangeImplementations"))
+        XCTAssertFalse(source.contains("outletMotionEnded"))
         XCTAssertTrue(source.contains("deviceDidShake"))
+        let app = try String(contentsOf: root.appendingPathComponent("App/PWROutlet/PWROutletApp.swift"), encoding: .utf8)
+        XCTAssertTrue(app.contains("ShakeDetectingWindow"))
+        XCTAssertTrue(app.contains("super.motionEnded"))
+        XCTAssertFalse(app.contains("method_exchangeImplementations"))
+        XCTAssertFalse(app.contains("object_setClass"))
+        XCTAssertFalse(app.contains("outletMotionEnded"))
     }
 
     func testReportBundleIncludesBuildStampValue() throws {

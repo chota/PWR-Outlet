@@ -35,12 +35,14 @@
 		EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */; };
 		386BB2466BC75219F0572B8E /* OnDemandReportSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E808080DC091FCCDBCBC01 /* OnDemandReportSimulatorTests.swift */; };
 		2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */; };
+		E80CD02E0AABE6975D3ACD48 /* ShakeDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02E240E4F50A27A88CEE5540 /* ShakeDetectionTests.swift */; };
 		DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */ = {isa = PBXBuildFile; fileRef = C2D2B221F537393B7E084861 /* pwr-login.html */; };
 		FD535B759A0B91051A071FDB /* pwr-sales-9001.html in Resources */ = {isa = PBXBuildFile; fileRef = 412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */; };
 		36904C391202AFEF519CFF80 /* pwr-sales-9002.html in Resources */ = {isa = PBXBuildFile; fileRef = B16A52835D6F05F762315941 /* pwr-sales-9002.html */; };
 		E430798F8FB6258962A4D99C /* pwr-sales-renamed.html in Resources */ = {isa = PBXBuildFile; fileRef = 4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */; };
 		B9C93F114CAD108C46DCE66E /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 		CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */; };
+		CE659A7FFFF70EB3CE38C445 /* ShakeReporterUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95769B860634EB31AB3BC928 /* ShakeReporterUITests.swift */; };
 		7DD77BEA4DA5E2C0DAD9679E /* SignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05DF3B7D87952F7929606718 /* SignInTapUITests.swift */; };
 		2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */; };
 		99C95EA0AA182B14CA744993 /* TabOpenUITestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA3C4235657E038ED4CD9303 /* TabOpenUITestHelper.swift */; };
@@ -78,11 +80,13 @@
 		4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainSimulatorTests.swift"; path = "Tests/PWROutletAppTests/KeychainSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		E0E808080DC091FCCDBCBC01 /* OnDemandReportSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OnDemandReportSimulatorTests.swift"; path = "Tests/PWROutletAppTests/OnDemandReportSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWRReaderSimulatorTests.swift"; path = "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
+		02E240E4F50A27A88CEE5540 /* ShakeDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShakeDetectionTests.swift"; path = "Tests/PWROutletAppTests/ShakeDetectionTests.swift"; sourceTree = SOURCE_ROOT; };
 		C2D2B221F537393B7E084861 /* pwr-login.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-login.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-login.html"; sourceTree = SOURCE_ROOT; };
 		412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9001.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html"; sourceTree = SOURCE_ROOT; };
 		B16A52835D6F05F762315941 /* pwr-sales-9002.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9002.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html"; sourceTree = SOURCE_ROOT; };
 		4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-renamed.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-renamed.html"; sourceTree = SOURCE_ROOT; };
 		961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismissUITests.swift"; path = "Tests/PWROutletUITests/KeyboardDismissUITests.swift"; sourceTree = SOURCE_ROOT; };
+		95769B860634EB31AB3BC928 /* ShakeReporterUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShakeReporterUITests.swift"; path = "Tests/PWROutletUITests/ShakeReporterUITests.swift"; sourceTree = SOURCE_ROOT; };
 		05DF3B7D87952F7929606718 /* SignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SignInTapUITests.swift"; path = "Tests/PWROutletUITests/SignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
 		5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreSignInTapUITests.swift"; path = "Tests/PWROutletUITests/StoreSignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
 		BA3C4235657E038ED4CD9303 /* TabOpenUITestHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabOpenUITestHelper.swift"; path = "Tests/PWROutletUITests/TabOpenUITestHelper.swift"; sourceTree = SOURCE_ROOT; };
@@ -164,11 +168,13 @@
 				4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */,
 				E0E808080DC091FCCDBCBC01 /* OnDemandReportSimulatorTests.swift */,
 				5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */,
+				02E240E4F50A27A88CEE5540 /* ShakeDetectionTests.swift */,
 				C2D2B221F537393B7E084861 /* pwr-login.html */,
 				412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */,
 				B16A52835D6F05F762315941 /* pwr-sales-9002.html */,
 				4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */,
 				961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */,
+				95769B860634EB31AB3BC928 /* ShakeReporterUITests.swift */,
 				05DF3B7D87952F7929606718 /* SignInTapUITests.swift */,
 				5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */,
 				BA3C4235657E038ED4CD9303 /* TabOpenUITestHelper.swift */,
@@ -362,6 +368,7 @@
 				EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */,
 				386BB2466BC75219F0572B8E /* OnDemandReportSimulatorTests.swift in Sources */,
 				2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */,
+				E80CD02E0AABE6975D3ACD48 /* ShakeDetectionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +377,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */,
+				CE659A7FFFF70EB3CE38C445 /* ShakeReporterUITests.swift in Sources */,
 				7DD77BEA4DA5E2C0DAD9679E /* SignInTapUITests.swift in Sources */,
 				2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */,
 				99C95EA0AA182B14CA744993 /* TabOpenUITestHelper.swift in Sources */,
