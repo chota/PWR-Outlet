@@ -27,6 +27,7 @@ final class FieldTestModel: ObservableObject {
     @Published var accessibleStores: [String] = []
     @Published var waitSetting: PWRWaitSetting = .oneSecond
     @Published var signInLatched = false
+    @Published var signingIn = false
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
@@ -37,6 +38,8 @@ final class FieldTestModel: ObservableObject {
     private let sessionStore: FileStoreSessionStore
     private let credentials: PWRCredentialStoring
     private let pwr: PWRNativeSession
+    private let diagnostics: DiagnosticsLog
+    private var signInGate = PWRSignInGate()
     private let pickedStoreStore: PickedStoreStoring
     private var session = StoreSessionState()
     private var signedOutGate = SignedOutGate()
@@ -53,7 +56,9 @@ final class FieldTestModel: ObservableObject {
         printerStore = FilePrinterStore(url: folder.appendingPathComponent("saved-printers.json"))
         sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
         self.credentials = credentials
-        pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared)
+        diagnostics = DiagnosticsLog.shared
+        diagnostics.write(category: "app", "ready")
+        pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared, diagnostics: diagnostics)
         pickedStoreStore = DefaultsPickedStore()
     }
 
@@ -117,12 +122,16 @@ final class FieldTestModel: ObservableObject {
     }
 
     func signInPWR() {
+        guard signInGate.begin() else { return }
+        signingIn = true
         let typedUser = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
         let saved = credentials.load()
         let username = typedUser.isEmpty ? (saved?.username ?? "") : typedUser
         let password = passwordText.isEmpty ? (saved?.password ?? "") : passwordText
         guard !username.isEmpty, !password.isEmpty else {
             pwrStatus = "Enter the PWR username and password."
+            signingIn = false
+            signInGate.end()
             return
         }
         let login = PWRLogin(username: username, password: password)
@@ -130,15 +139,19 @@ final class FieldTestModel: ObservableObject {
             try credentials.save(login)
         } catch {
             pwrStatus = "The PWR login could not be saved."
+            signingIn = false
+            signInGate.end()
             return
         }
         passwordText = ""
-        pwrStatus = "Signing in to PWR…"
+        pwrStatus = PWRSignInCopy.progress
         Task {
             await pwr.clearLatchForEditOrRetry()
             let status = await pwr.signIn(login, explicit: true)
             signInLatched = await pwr.latched
             await refreshPWRStatus(status)
+            signingIn = false
+            signInGate.end()
         }
     }
 
@@ -148,15 +161,22 @@ final class FieldTestModel: ObservableObject {
 
     func tryAgainPWR() {
         guard canTryAgain else { return }
+        guard signInGate.begin() else { return }
+        signingIn = true
+        pwrStatus = PWRSignInCopy.progress
         Task {
             await pwr.clearLatchForEditOrRetry()
             guard let saved = credentials.load() else {
                 pwrStatus = "Enter the PWR username and password."
+                signingIn = false
+                signInGate.end()
                 return
             }
             let status = await pwr.signIn(saved, explicit: true)
             signInLatched = await pwr.latched
             await refreshPWRStatus(status)
+            signingIn = false
+            signInGate.end()
         }
     }
 
@@ -340,7 +360,7 @@ final class FieldTestModel: ObservableObject {
             signedOutGate.explicitSignIn()
             pwrSignedIn = true
             pwrUserLabel = "Signed in as \(PWRRedaction.maskedUser(saved.username))"
-            pwrStatus = "PWR is signed in."
+            pwrStatus = PWRSignInCopy.signedIn
             if let picked = StorePick.preselect(
                 suggested: suggestStoreFromLocation ? session.cachedStore?.storeNumber : nil,
                 accessible: accessibleStores,
@@ -353,7 +373,7 @@ final class FieldTestModel: ObservableObject {
             }
         } else {
             pwrSignedIn = false
-            pwrStatus = status.plainMessage
+            pwrStatus = PWRSignInCopy.message(for: status)
         }
     }
 

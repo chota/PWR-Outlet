@@ -24,7 +24,14 @@ struct StoreScreen: View {
                             focusedField = nil
                             model.signInPWR()
                         }
+                        .disabled(model.signingIn)
                         .accessibilityIdentifier("pwr-sign-in")
+                        if model.signingIn {
+                            ProgressView()
+                                .accessibilityIdentifier("pwr-sign-in-progress")
+                        }
+                        Text(model.pwrStatus)
+                            .accessibilityIdentifier("pwr-sign-in-status")
                     }
                 } else {
                     Section("Store") {

@@ -26,6 +26,14 @@ struct SettingsScreen: View {
                         focusedField = nil
                         model.signInPWR()
                     }
+                    .disabled(model.signingIn)
+                    .accessibilityIdentifier("settings-pwr-sign-in")
+                    if model.signingIn {
+                        ProgressView()
+                            .accessibilityIdentifier("settings-pwr-sign-in-progress")
+                    }
+                    Text(model.pwrStatus)
+                        .accessibilityIdentifier("settings-pwr-sign-in-status")
                     if model.canTryAgain {
                         Button("Try again") {
                             model.tryAgainPWR()

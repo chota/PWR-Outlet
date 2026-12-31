@@ -1,0 +1,19 @@
+# SHIFTS-BUG-071
+
+## What happened
+
+On the first live form sign-in, the username and password were entered and Sign in was tapped. Nothing visible changed. The phone diagnostics file had only the app-ready line, because sign-in wrote no diagnostics.
+
+## Root cause
+
+Settings had a Sign in button and no status line, so a tap from Settings showed neither progress nor the result. The button stayed enabled, with no spinner, and a second tap could start another sign-in. Any thrown error, including no network, a timeout, or a blocked request, was turned into the same sign-in failure, so the real reason was lost. The landed page was also treated as a sign-in page whenever the text `txtUsername` appeared, which does not match the reference classifier. That classifier treats one password field as the sign-in page, and treats a final URL still on Login.aspx as a failed sign-in.
+
+## Fix
+
+Store and Settings both show `Signing in to PWR...` immediately, then `Signed in` or a plain reason. Sign in is disabled and a progress view is shown while the attempt runs. A second tap is ignored. Each explicit tap makes one attempt. A failed credential sign-in stays latched until the login is edited or Try again is tapped. Network, timeout, and read-only failures show their own reason and do not latch.
+
+The sign-in POST sends every hidden field from Login.aspx, plus the username, password, and sign-in button names from that page. After the POST, success means the final URL is past Login.aspx and the page class is ok. Sign-in steps go to the diagnostics log under `pwr`: start, method and path, status code, page kind, and outcome. The log does not include credentials, cookies, query values, or page text.
+
+## Tests
+
+`ShiftBug071Tests` covers a realistic Login.aspx fixture and the redirect chain, a wrong password with no second POST, a timeout, an offline host, a read-only refusal, Settings and Store status text, one sign-in for a double tap, and diagnostics redaction.

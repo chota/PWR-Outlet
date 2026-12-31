@@ -20,6 +20,8 @@ final class FakePWRServer: @unchecked Sendable {
     var gridStoreOnly: String?
     var reportDelay: TimeInterval = 0
     var reportReturnsLoggedOut = false
+    var loginDelay: TimeInterval = 0
+    var loginHTML: String?
 
     private var serverFD: Int32 = -1
     private let lock = NSLock()
@@ -109,7 +111,8 @@ final class FakePWRServer: @unchecked Sendable {
 
     private func route(method: String, path: String, target: String, body: String) -> Data {
         if method == "GET", path == "/PWR/Login.aspx" {
-            return html(FakePWRPages.signIn)
+            if loginDelay > 0 { Thread.sleep(forTimeInterval: loginDelay) }
+            return html(loginHTML ?? FakePWRPages.signIn)
         }
         if method == "POST", path == "/PWR/Login.aspx" {
             if signInSucceeds, body.contains("txtUsername=fixture-user"), body.contains("txtPassword=fixture-pass") {
