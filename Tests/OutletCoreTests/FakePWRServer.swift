@@ -25,6 +25,7 @@ final class FakePWRServer: @unchecked Sendable {
     var loadAndGoHTML: ((String) -> String)?
     var reportDelay: TimeInterval = 0
     var reportReturnsLoggedOut = false
+    var keysReportJSONStatus500 = false
     var loginDelay: TimeInterval = 0
     var loginHTML: String?
     var shellHTML: String?
@@ -155,6 +156,9 @@ final class FakePWRServer: @unchecked Sendable {
         if method == "GET", path.hasSuffix("/GetReportJSON") {
             if !xhrAllowed(headers) {
                 return text("forbidden", type: "text/plain", status: "403 Forbidden")
+            }
+            if keysReportJSONStatus500, target.contains("rptID=4") || target.contains("rptID=710") {
+                return text("error", type: "text/plain", status: "500 Internal Server Error")
             }
             if reportDelay > 0 { Thread.sleep(forTimeInterval: reportDelay) }
             if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }

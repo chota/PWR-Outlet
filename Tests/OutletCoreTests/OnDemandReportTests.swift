@@ -347,6 +347,90 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertFalse(String(decoding: mbrReceipt.packedRows, as: UTF8.self).contains("csrf-fixture-token"))
     }
 
+    func testKeysSummaryIgnoresGetReportJSON500AndStillReadsTheGrid() async throws {
+        let server = try FakePWRServer()
+        server.keysReportJSONStatus500 = true
+        defer { server.stop() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let log = DiagnosticsLog(directory: folder)
+        let queue = PWRActionQueue(clock: ImmediateReportClock())
+        await queue.setWait(.off)
+        let session = PWRNativeSession(baseURL: server.baseURL, queue: queue, diagnostics: log)
+        let signedIn = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
+        XCTAssertEqual(signedIn, .ok)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(
+            kind: .clubTime,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        XCTAssertFalse(report.lastWeek[0].cells.contains(.unreadable))
+        let keysJSON = server.requests.filter { $0.path.hasSuffix("/GetReportJSON") && ($0.url.contains("rptID=4") || $0.url.contains("rptID=710")) }
+        XCTAssertEqual(keysJSON.count, 0)
+        let diagnostics = log.contents()
+        XCTAssertTrue(diagnostics.contains("Keys Summary"))
+        XCTAssertTrue(diagnostics.contains("grid status 200"))
+        XCTAssertTrue(diagnostics.contains("store yes"))
+        XCTAssertFalse(diagnostics.contains("csrf-fixture-token"))
+        XCTAssertFalse(diagnostics.contains("$1,000"))
+    }
+
+    func testGridWithNoStoreRowShowsErrorInsteadOfDashes() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { _ in
+            """
+            <table id="ASPxGridViewMainReport">
+            <tr><td class="dxgvHeader">Store</td><td class="dxgvHeader">Club Time</td></tr>
+            </table>
+            """
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(
+            kind: .clubTime,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        guard case .failed(let reason) = outcome else {
+            return XCTFail("expected error, got \(outcome)")
+        }
+        XCTAssertTrue(reason.contains("no store row"))
+        XCTAssertTrue(reason.contains("Keys Summary"))
+    }
+
+    func testPartialClubTimeMarksFailedDays() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            if request.contains("12/28/2026") || request.contains("customDateBegin=12/28/2026") {
+                return "<table><tr><td class=\"dxgvHeader\">Store</td></tr></table>"
+            }
+            return KeysFixturePages.keysSummary(store: "2801")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(
+            kind: .clubTime,
+            store: "2801",
+            cancel: ReportCancelFlag(),
+            progress: { _ in }
+        )
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        XCTAssertFalse(report.failedDays.isEmpty)
+        XCTAssertTrue(report.footerLines.contains(where: { $0.hasPrefix("Failed days:") }))
+    }
+
     func testPrintPathEncodesPreviewBitmap() throws {
         let report = P4ClubTimeReport.build(store: "2801", latest: ReportCalendar.parseISODate("2027-01-08")!, days: [:])
         let receipt = try P4ClubTimeRenderer.render(report, widthDots: 512)

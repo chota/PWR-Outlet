@@ -112,6 +112,9 @@ public struct ReportGatherer: Sendable {
         emit(progress, completed: 1, planned: planned, step: "Store \(store) is ready")
 
         var rows: [String: KeysSummaryRow?] = [:]
+        var failedDays: [String] = []
+        var firstFailure: String?
+        var parsedDays = 0
         for (index, day) in days.enumerated() {
             if cancel.isCancelled { return .cancelled }
             if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
@@ -129,6 +132,7 @@ public struct ReportGatherer: Sendable {
             switch outcome {
             case .summary(let row):
                 rows[ReportCalendar.isoDate(day)] = row
+                parsedDays += 1
             case .mismatch(let shown, let expected):
                 return .failed(PWRStoreMatch.mismatchMessage(shown: shown, expected: expected))
             case .storeNotVisible(let missing):
@@ -137,10 +141,14 @@ public struct ReportGatherer: Sendable {
                 return .failed("The PWR store list could not be read.")
             case .signedOut:
                 return .failed("PWR is signed out.")
-            case .failed(let reason):
-                return .failed(reason)
-            case .unreadable, .loadAndGo:
+            case .failed(let reason), .unreadable(let reason):
                 rows[ReportCalendar.isoDate(day)] = nil
+                failedDays.append(label)
+                if firstFailure == nil { firstFailure = reason }
+            case .loadAndGo:
+                rows[ReportCalendar.isoDate(day)] = nil
+                failedDays.append(label)
+                if firstFailure == nil { firstFailure = "PWR returned no store row for Keys Summary, day \(label)" }
             }
             emit(
                 progress,
@@ -149,7 +157,11 @@ public struct ReportGatherer: Sendable {
                 step: "Read \(label) (\(index + 1) of \(days.count))"
             )
         }
-        let report = P4ClubTimeReport.build(store: store, latest: latest, days: rows)
+        if parsedDays == 0 {
+            return .failed(firstFailure ?? "PWR returned no store row for Keys Summary")
+        }
+        var report = P4ClubTimeReport.build(store: store, latest: latest, days: rows)
+        report.failedDays = failedDays
         emit(progress, completed: planned, planned: planned, step: "Club Time Report is ready")
         return .clubTime(report)
     }
@@ -171,6 +183,8 @@ public struct ReportGatherer: Sendable {
             ("period to date", .periodWeeksToDate),
         ]
         var sections: [KeysSummaryRow?] = []
+        var parsedSections = 0
+        var firstFailure: String?
         for (index, item) in reads.enumerated() {
             if cancel.isCancelled { return .cancelled }
             if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
@@ -181,6 +195,7 @@ public struct ReportGatherer: Sendable {
             switch outcome {
             case .summary(let row):
                 sections.append(row)
+                parsedSections += 1
             case .mismatch(let shown, let expected):
                 return .failed(PWRStoreMatch.mismatchMessage(shown: shown, expected: expected))
             case .storeNotVisible(let missing):
@@ -189,12 +204,17 @@ public struct ReportGatherer: Sendable {
                 return .failed("The PWR store list could not be read.")
             case .signedOut:
                 return .failed("PWR is signed out.")
-            case .failed(let reason):
-                return .failed(reason)
-            case .unreadable, .loadAndGo:
+            case .failed(let reason), .unreadable(let reason):
                 sections.append(nil)
+                if firstFailure == nil { firstFailure = reason }
+            case .loadAndGo:
+                sections.append(nil)
+                if firstFailure == nil { firstFailure = "PWR returned no store row for Keys Summary, day \(item.0)" }
             }
             emit(progress, completed: 2 + index, planned: planned, step: "Read \(item.0) (\(index + 1) of 3)")
+        }
+        if parsedSections == 0 {
+            return .failed(firstFailure ?? "PWR returned no store row for Keys Summary")
         }
 
         let yesterdayValues = sections[0].map { P3SectionValues.from(row: $0, date: yesterday) } ?? P3SectionValues(labelDate: yesterday)
@@ -242,10 +262,10 @@ public struct ReportGatherer: Sendable {
             return .failed("The PWR store list could not be read.")
         case .signedOut:
             return .failed("PWR is signed out.")
-        case .failed(let reason):
+        case .failed(let reason), .unreadable(let reason):
             return .failed(reason)
-        case .unreadable, .loadAndGo:
-            summary = nil
+        case .loadAndGo:
+            return .failed("PWR returned no store row for Keys Summary, day \(dayLabel)")
         }
         emit(progress, completed: 2, planned: planned, step: "Read Keys Summary for \(dayLabel) (1 of 2)")
 

@@ -76,13 +76,73 @@ public enum KeysDateScope: Equatable, Sendable {
         }
     }
 
+    /// Visible `#date-selection` labels from the Keys capture.
+    public var selectionLabel: String {
+        switch self {
+        case .latestDate: return "Latest Date"
+        case .weekToDate: return "Week to Date"
+        case .periodWeeksToDate: return "Period Weeks to Date"
+        case .custom: return "Custom"
+        }
+    }
+
+    public var dayLabel: String {
+        switch self {
+        case .latestDate: return "Latest Date"
+        case .weekToDate: return "Week to Date"
+        case .periodWeeksToDate: return "Period Weeks to Date"
+        case .custom(let day): return ReportCalendar.shortDay(day)
+        }
+    }
+
     public var customDay: Date? {
         if case .custom(let day) = self { return day }
         return nil
     }
 }
 
+public struct KeysGridInspect: Equatable, Sendable {
+    public var bytes: Int
+    public var looksLikeCallback: Bool
+    public var dataRows: Int
+    public var headers: Int
+    public var storeMatched: Bool
+    public var selectedDate: String
+}
+
 public enum KeysReportParse {
+    private static func firstSelect(_ html: String, idOrName: String) -> String? {
+        let pattern = #"<select\b([^>]*)>([\s\S]*?)</select>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html),
+                  let bodyRange = Range(match.range(at: 2), in: html)
+            else { continue }
+            let attrs = String(html[attrRange])
+            if attrs.contains("id=\"\(idOrName)\"") || attrs.contains("name=\"\(idOrName)\"") || attrs.contains("id='\(idOrName)'") || attrs.contains("name='\(idOrName)'") {
+                return String(html[bodyRange])
+            }
+        }
+        return nil
+    }
+
+    private static func selectedOptionText(_ selectBody: String) -> String? {
+        let pattern = #"<option\b([^>]*)>([\s\S]*?)</option>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(selectBody.startIndex..<selectBody.endIndex, in: selectBody)
+        for match in regex.matches(in: selectBody, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: selectBody),
+                  let textRange = Range(match.range(at: 2), in: selectBody)
+            else { continue }
+            let attrs = String(selectBody[attrRange]).lowercased()
+            guard attrs.contains("selected") else { continue }
+            return String(selectBody[textRange])
+                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
     public static func summaryRow(from html: String, expectedStore: String) -> KeysSummaryRow? {
         let grid = DXGrid.parse(html)
         guard let storeIndex = grid.headers.firstIndex(of: "Store") else { return nil }
@@ -130,6 +190,43 @@ public enum KeysReportParse {
             store: shownStore(from: html) ?? expectedStore,
             actualInsiders: insiders,
             actualDrivers: drivers
+        )
+    }
+
+    public static func selectedDateOption(in html: String) -> String {
+        let known = [
+            "Latest Date",
+            "Week to Date",
+            "Last Week",
+            "Period Weeks to Date",
+            "Last Period",
+            "Quarter Weeks to Date",
+            "Last Quarter",
+            "Year Weeks to Date",
+            "Custom",
+        ]
+        guard let select = firstSelect(html, idOrName: "date-selection") else { return "none" }
+        if let selected = selectedOptionText(select) {
+            return known.contains(selected) ? selected : "other"
+        }
+        return "none"
+    }
+
+    public static func gridInspect(_ html: String, expectedStore: String) -> KeysGridInspect {
+        let grid = DXGrid.parse(html)
+        let storeIndex = grid.headers.firstIndex(of: "Store")
+        let matched = grid.rows.contains { row in
+            if let storeIndex, storeIndex < row.count, row[storeIndex] == expectedStore { return true }
+            return row.contains(expectedStore) || row.contains("sr_\(expectedStore)")
+        }
+        let callback = html.contains("dxgv") || html.contains("/*DX*/") || html.contains("dxCallback")
+        return KeysGridInspect(
+            bytes: html.utf8.count,
+            looksLikeCallback: callback,
+            dataRows: grid.rows.count,
+            headers: grid.headers.count,
+            storeMatched: matched,
+            selectedDate: selectedDateOption(in: html)
         )
     }
 

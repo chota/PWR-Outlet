@@ -34,7 +34,7 @@ extension PWRNativeSession: PWRReportSession {
             if let shown = KeysReportParse.shownStore(from: html) {
                 return .mismatch(shown: shown, expected: store)
             }
-            return .unreadable("Keys Summary missing")
+            return .unreadable("Keys Summary had no store row")
         }
     }
 
@@ -89,20 +89,17 @@ extension PWRNativeSession: PWRReportSession {
     ) async -> KeysReadOutcome {
         do {
             if userSignedOut || started != generation { return .signedOut }
+            let reportName = report == 710 ? "Load and Go" : "Keys Summary"
+            let day = scope.dayLabel
             let query = keysQuery(store: expectedStore, scope: scope, report: report)
-            let reportJSON = try await keysGet(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?\(query)")
-            if userSignedOut || started != generation { return .signedOut }
-            let kind = classifyKeys((reportJSON.data, reportJSON.body))
-            if kind != .ok {
-                return mapKind(kind)
-            }
-            _ = PWRReportJSON.logoutMinutes(reportJSON.data)
-
-            if userSignedOut || started != generation { return .signedOut }
             let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2&\(query)"
             let page = try await keysGet(path: pagePath)
             rememberPage(page)
+            noteKeys("\(reportName) \(day) page status \(page.status)")
             if userSignedOut || started != generation { return .signedOut }
+            if page.status != 200 {
+                return .failed("PWR returned an error for \(reportName), day \(day), status \(page.status)")
+            }
             let pageKind = PWRPageClassifier.classify(page.body)
             if pageKind != .ok {
                 return mapKind(pageKind)
@@ -110,9 +107,12 @@ extension PWRNativeSession: PWRReportSession {
             let fields = PWRFormParser.hiddenFields(in: page.body)
             var bodyFields = fields
             bodyFields.append(("scopeCode", "sr_\(expectedStore)"))
+            bodyFields.append(("date-selection", scope.selectionLabel))
             bodyFields.append(("dateOptionName", scope.optionName))
-            if let day = scope.customDay {
-                let stamp = ReportCalendar.pwrDate(day)
+            if let custom = scope.customDay {
+                let stamp = ReportCalendar.pwrDate(custom)
+                bodyFields.append(("custom_date_begin_selector", stamp))
+                bodyFields.append(("custom_date_end_selector", stamp))
                 bodyFields.append(("customDateBegin", stamp))
                 bodyFields.append(("customDateEnd", stamp))
             }
@@ -124,13 +124,24 @@ extension PWRNativeSession: PWRReportSession {
                 body: body
             )
             if userSignedOut || started != generation { return .signedOut }
+            let inspect = KeysReportParse.gridInspect(grid.body, expectedStore: expectedStore)
+            noteKeys(
+                "\(reportName) \(day) grid status \(grid.status) bytes \(inspect.bytes) callback \(inspect.looksLikeCallback ? "yes" : "no") rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") date \(inspect.selectedDate)"
+            )
+            if grid.status != 200 {
+                return .failed("PWR returned an error for \(reportName), day \(day), status \(grid.status)")
+            }
             let gridKind = PWRPageClassifier.classify(grid.body)
             if gridKind != .ok {
                 return mapKind(gridKind)
             }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
-            return parse(grid.body, expectedStore)
+            let parsed = parse(grid.body, expectedStore)
+            if case .unreadable = parsed {
+                return .failed("PWR returned no store row for \(reportName), day \(day)")
+            }
+            return parsed
         } catch let status as PWRSessionStatus {
             if userSignedOut || started != generation { return .signedOut }
             if status == .loggedOut { return .signedOut }
@@ -141,25 +152,25 @@ extension PWRNativeSession: PWRReportSession {
         }
     }
 
+    private func noteKeys(_ message: String) {
+        diagnostics?.write(category: "pwr", message)
+    }
+
     private func keysQuery(store: String, scope: KeysDateScope, report: Int) -> String {
         var parts = [
             "rptID=\(report)",
             "scopeCode=sr_\(store)",
             "dateOptionName=\(scope.optionName)",
+            "date-selection=\(scope.selectionLabel.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? scope.selectionLabel)",
         ]
         if let day = scope.customDay {
             let stamp = ReportCalendar.pwrDate(day)
             parts.append("customDateBegin=\(stamp)")
             parts.append("customDateEnd=\(stamp)")
+            parts.append("custom_date_begin_selector=\(stamp)")
+            parts.append("custom_date_end_selector=\(stamp)")
         }
         return parts.joined(separator: "&")
-    }
-
-    private func classifyKeys(_ response: (data: Data, body: String)) -> PWRPageKind {
-        if let text = String(data: response.data, encoding: .utf8), text.contains("\"d\"") {
-            return .ok
-        }
-        return PWRPageClassifier.classify(response.body)
     }
 
     private func mapKind(_ kind: PWRPageKind) -> KeysReadOutcome {

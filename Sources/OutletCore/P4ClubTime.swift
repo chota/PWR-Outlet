@@ -19,6 +19,7 @@ public struct P4ClubTimeReport: Equatable, Sendable {
     public var lastWeek: [P4DayRow]
     public var thisWeek: [P4DayRow]
     public var hasUnreadable: Bool
+    public var failedDays: [String] = []
 
     public var footerLines: [String] {
         var lines = [
@@ -28,6 +29,9 @@ public struct P4ClubTimeReport: Equatable, Sendable {
         ]
         if hasUnreadable {
             lines.append("? = day in, value unreadable.")
+        }
+        if !failedDays.isEmpty {
+            lines.append("Failed days: \(failedDays.joined(separator: ", ")).")
         }
         lines.append("Latest PWR day: \(ReportCalendar.shortDay(latest)).")
         return lines
