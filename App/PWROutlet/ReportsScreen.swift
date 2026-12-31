@@ -83,6 +83,7 @@ struct ReportsScreen: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Reports")
         }
         .keyboardDoneToolbar($focusedField)
