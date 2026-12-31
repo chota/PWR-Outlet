@@ -119,11 +119,7 @@ public enum P1Callout {
         }
         var lines = result.lines
         lines.append("Printed \(Formats.clock(now, calendar: P1Parse.calendar)) CT")
-        if input.settings.store == "2801" {
-            lines.append("Store 2801 local practice, not company standard.")
-        } else {
-            lines.append("Local practice recorded for Store 2801; not company standard.")
-        }
+        lines.append("Store \(input.settings.store) local practice, not company standard.")
         return lines
     }
 }

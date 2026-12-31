@@ -44,5 +44,18 @@ final class BrandScanTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0, output)
 
         XCTAssertFalse(rendered.lowercased().contains("manager"))
+
+        for folder in ["Sources", "App"] {
+            let scan = Process()
+            scan.executableURL = URL(fileURLWithPath: "/bin/bash")
+            scan.arguments = [script.path, root.appendingPathComponent(folder).path]
+            let scanPipe = Pipe()
+            scan.standardOutput = scanPipe
+            scan.standardError = scanPipe
+            try scan.run()
+            scan.waitUntilExit()
+            let scanOutput = String(data: scanPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            XCTAssertEqual(scan.terminationStatus, 0, scanOutput)
+        }
     }
 }

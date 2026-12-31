@@ -21,7 +21,10 @@ let package = Package(
             dependencies: ["CStbTrueType"],
             path: "Sources/OutletCore",
             resources: [
-                .copy("Resources"),
+                // .process keeps the iOS Simulator resource bundle signable.
+                // .copy("Resources") makes Xcode treat the folder as a bundle
+                // and Simulator CodeSign fails with "bundle format unrecognized".
+                .process("Resources"),
             ]
         ),
         .testTarget(

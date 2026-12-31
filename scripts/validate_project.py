@@ -166,9 +166,10 @@ def main() -> None:
         fail("OutletCore product does not point at the local package reference")
 
     targets = [(key, obj) for key, obj in objects.items() if obj.get("isa") == "PBXNativeTarget"]
-    if len(targets) != 1 or targets[0][1].get("name") != "PWROutlet":
-        fail("expected one PBXNativeTarget named PWROutlet")
-    target_id, target = targets[0]
+    names = sorted(obj.get("name") for _, obj in targets)
+    if names != ["PWROutlet", "PWROutletAppTests", "PWROutletUITests"]:
+        fail(f"expected targets PWROutlet, PWROutletAppTests, and PWROutletUITests, got {names}")
+    target_id, target = next((key, obj) for key, obj in targets if obj.get("name") == "PWROutlet")
     product_dep_ids = {key for key, _ in products}
     deps = target.get("packageProductDependencies") or []
     if set(deps) != product_dep_ids:
@@ -186,6 +187,8 @@ def main() -> None:
         fail("app target still compiles package sources directly: " + ", ".join(source_files))
     if "App/PWROutlet/ReceiptPreviewView.swift" not in source_files:
         fail("app target does not compile ReceiptPreviewView.swift")
+    if "App/PWROutlet/FieldTestRootView.swift" not in source_files:
+        fail("app target does not compile FieldTestRootView.swift")
 
     framework_products = []
     for phase_id in target.get("buildPhases", []):
@@ -226,14 +229,18 @@ def main() -> None:
     scheme_text = SCHEME.read_text(encoding="utf-8")
     if target_id not in scheme_text or "PWROutlet.app" not in scheme_text:
         fail("shared scheme does not reference the PWROutlet target")
+    if "PWROutletAppTests.xctest" not in scheme_text:
+        fail("shared scheme does not include the Simulator XCTest target")
+    if "PWROutletUITests.xctest" not in scheme_text:
+        fail("shared scheme does not include the UI test target")
 
     resources = ROOT / "Sources/OutletCore/Resources"
     for name in ("DejaVuSans-Bold.ttf", "NotoEmoji-Regular.ttf"):
         if not (resources / name).is_file():
             fail(f"OutletCore resource missing: {name}")
     package_text = (ROOT / "Package.swift").read_text(encoding="utf-8")
-    if '.copy("Resources")' not in package_text:
-        fail("Package.swift does not copy OutletCore Resources")
+    if '.process("Resources")' not in package_text:
+        fail("Package.swift does not process OutletCore Resources")
 
     print("validate_project: passed")
     print(f"objects: {len(objects)}")

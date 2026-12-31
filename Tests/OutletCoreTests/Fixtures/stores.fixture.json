@@ -1,0 +1,20 @@
+{
+  "stores": [
+    {
+      "storeNumber": "9001",
+      "address": "100 Example Street, Testville, IL 00000",
+      "latitude": 40.0,
+      "longitude": -89.0,
+      "geofenceRadiusMeters": 100
+    },
+    {
+      "storeNumber": "9002",
+      "address": "200 Example Street, Testville, IL 00000",
+      "latitude": 40.01,
+      "longitude": -89.0,
+      "geofenceRadiusMeters": 100
+    }
+  ],
+  "inside": { "latitude": 40.0003, "longitude": -89.0 },
+  "outside": { "latitude": 40.002, "longitude": -89.0 }
+}

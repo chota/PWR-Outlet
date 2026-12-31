@@ -1,14 +1,14 @@
 # PWR Outlet
 
-iPhone app that calculates and renders a quarter-hour shift receipt offline.
+iPhone app that calculates and renders a quarter-hour shift receipt, and in the L-080-T1 field-test build can look up the store, read PWR Sales, and print to receipt printers.
 
-Slice 1 builds the pure Swift core (`OutletCore`) and a minimal preview screen. It does not talk to a network, a stats site, or a printer.
+Slice 1 builds the pure Swift core (`OutletCore`). L-080-T1 adds the field-test screens. L-080-T1b signs in to PWR with the in-app username and password and reads Sales in the background. Printed and previewed reports use only values read live from PWR in the current session.
 
 ## Requirements
 
 - Swift 5.9 or later
 - Linux is enough for the core tests
-- Xcode 15 or later and iOS 17 or later to open the preview app
+- Xcode 15 or later and iOS 17 or later to open the app
 
 ## Tests
 
@@ -20,7 +20,7 @@ scripts/brand_scan.sh App
 
 The renderer uses bundled DejaVu Sans Bold, Noto Emoji, and stb_truetype, so the same tests run on Linux without Xcode.
 
-## iOS preview
+## iOS app
 
 Regenerate the Xcode project after source changes:
 
@@ -28,18 +28,16 @@ Regenerate the Xcode project after source changes:
 python3 scripts/generate_project.py
 ```
 
-Open `PWROutlet.xcodeproj`. The preview screen renders the synthetic fixture receipt at a chosen width from 256 to 832 dots. Bundle ID: `app.pizzapal.pwroutlet`.
-
-Unsigned device build:
-
-```bash
-xcodebuild -project PWROutlet.xcodeproj -scheme PWROutlet -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath /tmp/pwroutlet-ios CODE_SIGNING_ALLOWED=NO build
-```
+Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Automatic; pass `DEVELOPMENT_TEAM` at build time. See `docs/build-notes/L-080-T1.md`.
 
 ## Layout
 
-- `Sources/OutletCore` — P1 calculation, receipt text, 1-bit renderer
+- `Sources/OutletCore` — P1 calculation, receipt rendering, store lookup, printer drivers, PWR read logic
+- `Sources/OutletCore/NetworkHosts.swift` — host and URL constants only
 - `Sources/CStbTrueType` — vendored TrueType rasterizer
-- `App/PWROutlet` — SwiftUI preview
-- `Tests/OutletCoreTests` — fixture and Done-when checks
+- `App/PWROutlet` — SwiftUI field-test screens
+- `Tests/OutletCoreTests` — Linux `swift test` checks
+- `Tests/PWROutletAppTests` — Simulator XCTest for Keychain storage, Read Sales disable, and no visible web view
+- `Tests/PWROutletUITests` — Simulator UI test that taps a number-pad field, Done, and a tab
 - `docs/build-notes/L-080-1.md` — slice 1 build note
+- `docs/build-notes/L-080-T1.md` — field-test build note

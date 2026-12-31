@@ -1,0 +1,545 @@
+import Foundation
+import OutletCore
+import Combine
+
+@MainActor
+final class FieldTestModel: ObservableObject {
+    @Published var storeStatus = "Location has not been read yet."
+    @Published var storeDetail = ""
+    @Published var pickedStore: String?
+    @Published var pwrSignedIn = false
+    @Published var suggestStoreFromLocation = false
+    @Published var locationRequestCount = 0
+    @Published var printers: [SavedPrinter] = []
+    @Published var discovered: [DiscoveredPrinter] = []
+    @Published var printerMessage = ""
+    @Published var salesLines: [String] = []
+    @Published var liveSales: PWRSalesValues?
+    @Published var pwrStatus = "PWR is signed out."
+    @Published var pwrUserLabel = "Not signed in"
+    @Published var lastReadLabel = "No read yet"
+    @Published var selectedPrinterID: String?
+    @Published var findingPrinters = false
+    @Published var readingPWR = false
+    @Published var manualDriver: PrinterDriverKind = .escpos
+    @Published var usernameText = ""
+    @Published var passwordText = ""
+    @Published var accessibleStores: [String] = []
+    @Published var waitSetting: PWRWaitSetting = .oneSecond
+    @Published var signInLatched = false
+    @Published var signingIn = false
+
+    let location = DeviceLocationClient()
+    let lookup = DeviceStoreLookupClient()
+    let discovery = DevicePrinterDiscovery()
+    let transport = DevicePrinterTransport()
+
+    private let printerStore: FilePrinterStore
+    private let sessionStore: FileStoreSessionStore
+    private let credentials: PWRCredentialStoring
+    private let pwr: PWRNativeSession
+    private let diagnostics: DiagnosticsLog
+    private var signInGate = PWRSignInGate()
+    private let pickedStoreStore: PickedStoreStoring
+    private var session = StoreSessionState()
+    private var signedOutGate = SignedOutGate()
+    private var lastFix: StoreFixResult?
+    private var sessionGate = PWRSessionGate()
+
+    init(
+        credentials: PWRCredentialStoring = KeychainCredentialStore(),
+        pwrBaseURL: URL = URL(string: NetworkHosts.pwrOrigin)!
+    ) {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        printerStore = FilePrinterStore(url: folder.appendingPathComponent("saved-printers.json"))
+        sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
+        self.credentials = credentials
+        diagnostics = DiagnosticsLog.shared
+        diagnostics.write(category: "app", "ready")
+        pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared, diagnostics: diagnostics)
+        pickedStoreStore = DefaultsPickedStore()
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            try? credentials.forget()
+            usernameText = ""
+            passwordText = ""
+        }
+    }
+
+    static func forLaunch() -> FieldTestModel {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-pwr-base-url"), args.indices.contains(index + 1),
+           let url = URL(string: args[index + 1]) {
+            return FieldTestModel(pwrBaseURL: url)
+        }
+        return FieldTestModel()
+    }
+
+    var effectiveStoreNumber: String? {
+        pickedStore
+    }
+
+    var canReadSales: Bool {
+        signedOutGate.canRead && !readingPWR && pickedStore != nil
+    }
+
+    func start() {
+        session = sessionStore.load()
+        printers = printerStore.load()
+        if selectedPrinterID == nil {
+            selectedPrinterID = printers.first?.id
+        }
+        pickedStore = pickedStoreStore.load()
+        suggestStoreFromLocation = LocationSuggestSetting.load()
+        if let saved = credentials.load() {
+            usernameText = saved.username
+            passwordText = ""
+            pwrUserLabel = "Saved login \(PWRRedaction.maskedUser(saved.username))"
+        }
+        refreshCachedHeadline()
+        applyWaitSetting(waitSetting)
+    }
+
+    func setSuggestStoreFromLocation(_ enabled: Bool) {
+        suggestStoreFromLocation = enabled
+        LocationSuggestSetting.save(enabled)
+        guard enabled else { return }
+        locationRequestCount += 1
+        location.requestWhenInUse()
+        findStore()
+    }
+
+    func findStore() {
+        storeStatus = "Finding the nearest store…"
+        storeDetail = ""
+        location.requestLocation { [weak self] result in
+            Task { @MainActor in
+                await self?.handleLocation(result)
+            }
+        }
+    }
+
+    func pickStore(_ store: String) {
+        guard accessibleStores.contains(store) else { return }
+        pickedStore = store
+        pickedStoreStore.save(store)
+        session.overrideStoreNumber = store
+        sessionStore.save(session)
+        storeStatus = "Store \(store)"
+        relabelPrinters()
+    }
+
+    func applyWaitSetting(_ setting: PWRWaitSetting) {
+        waitSetting = setting
+        Task { await PWRActionQueue.shared.setWait(setting) }
+    }
+
+    func signInPWR() {
+        diagnostics.write(category: "pwr", "Sign in tapped")
+        guard signInGate.begin() else { return }
+        signingIn = true
+        let typedUser = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved = credentials.load()
+        let username = typedUser.isEmpty ? (saved?.username ?? "") : typedUser
+        let password = passwordText.isEmpty ? (saved?.password ?? "") : passwordText
+        guard !username.isEmpty, !password.isEmpty else {
+            pwrStatus = "Enter the PWR username and password."
+            signingIn = false
+            signInGate.end()
+            return
+        }
+        let login = PWRLogin(username: username, password: password)
+        do {
+            try credentials.save(login)
+        } catch {
+            pwrStatus = "The PWR login could not be saved."
+            signingIn = false
+            signInGate.end()
+            return
+        }
+        passwordText = ""
+        pwrStatus = PWRSignInCopy.progress
+        Task {
+            await pwr.clearLatchForEditOrRetry()
+            let status = await pwr.signIn(login, explicit: true)
+            signInLatched = await pwr.latched
+            await refreshPWRStatus(status)
+            signingIn = false
+            signInGate.end()
+        }
+    }
+
+    var canTryAgain: Bool {
+        PWRTryAgainGate(signedOut: signedOutGate.signedOut, latched: signInLatched).isAvailable
+    }
+
+    func tryAgainPWR() {
+        guard canTryAgain else { return }
+        guard signInGate.begin() else { return }
+        signingIn = true
+        pwrStatus = PWRSignInCopy.progress
+        Task {
+            await pwr.clearLatchForEditOrRetry()
+            guard let saved = credentials.load() else {
+                pwrStatus = "Enter the PWR username and password."
+                signingIn = false
+                signInGate.end()
+                return
+            }
+            let status = await pwr.signIn(saved, explicit: true)
+            signInLatched = await pwr.latched
+            await refreshPWRStatus(status)
+            signingIn = false
+            signInGate.end()
+        }
+    }
+
+    func forgetPWRLogin() {
+        try? credentials.forget()
+        usernameText = ""
+        passwordText = ""
+        accessibleStores = []
+        liveSales = nil
+        salesLines = []
+        pwrUserLabel = "Not signed in"
+        lastReadLabel = "No read yet"
+        pwrStatus = "PWR login forgotten."
+        signedOutGate.markSignedOut()
+        pwrSignedIn = false
+        Task { await pwr.forget() }
+    }
+
+    func readPWR() {
+        guard canReadSales else { return }
+        guard signedOutGate.canRead else {
+            pwrStatus = "Sign in to PWR first."
+            return
+        }
+        guard let expected = effectiveStoreNumber else {
+            pwrStatus = "Pick a store first."
+            return
+        }
+        readingPWR = true
+        pwrStatus = "Reading Sales…"
+        let generation = sessionGate.generation
+        Task {
+            defer { readingPWR = false }
+            if await pwr.signedIn == false {
+                pwrStatus = "Sign in to PWR first."
+                return
+            }
+            let result = await pwr.readSales(expectedStore: expected)
+            let outcome: PWRReadOutcome
+            switch result.0 {
+            case .ok:
+                if let values = result.1 {
+                    outcome = .values(values)
+                } else {
+                    outcome = .unreadable("Sales values missing")
+                }
+            case .loggedOut:
+                outcome = .signedOut
+            default:
+                outcome = .unreadable(result.0.plainMessage)
+            }
+            guard sessionGate.apply(outcome, generation: generation) else { return }
+            liveSales = sessionGate.liveSales
+            switch outcome {
+            case .signedOut:
+                pwrStatus = "PWR is signed out."
+                salesLines = []
+            case .values(let values):
+                pwrStatus = "PWR shows store \(values.store)"
+                salesLines = values.displayLines
+                lastReadLabel = "Last read \(Self.clock.string(from: Date()))"
+            case .mismatch(let shown, let expected):
+                pwrStatus = PWRStoreMatch.mismatchMessage(shown: shown, expected: expected)
+                salesLines = []
+            case .unreadable(let reason):
+                pwrStatus = reason
+                salesLines = []
+            }
+        }
+    }
+
+    func signOutPWR() {
+        sessionGate.beginSignOut()
+        signedOutGate.markSignedOut()
+        pwrSignedIn = false
+        liveSales = nil
+        salesLines = []
+        accessibleStores = []
+        lastReadLabel = "No read yet"
+        pwrStatus = "Signing out of PWR."
+        Task {
+            await pwr.signOut(onStillWaiting: { [weak self] in
+                await MainActor.run {
+                    self?.pwrStatus = PWRSignOutStatus.waiting
+                }
+            })
+            pwrStatus = PWRSignOutStatus.signedOut
+        }
+    }
+
+    func useStoreForTesting(_ store: String) {
+        pickedStore = store
+        accessibleStores = [store]
+        signedOutGate.explicitSignIn()
+        pwrSignedIn = true
+    }
+
+    func startDiscovery() {
+        findingPrinters = true
+        printerMessage = "Looking for printers on the local network…"
+        discovery.start { [weak self] items in
+            Task { @MainActor in
+                self?.discovered = items
+                if items.isEmpty {
+                    self?.printerMessage = "No printers found. You can still add one by address."
+                } else {
+                    self?.printerMessage = "Choose a printer to add it."
+                }
+            }
+        }
+    }
+
+    func stopDiscovery() {
+        discovery.stop()
+        findingPrinters = false
+    }
+
+    func addDiscovered(_ item: DiscoveredPrinter) {
+        addPrinter(host: item.host, port: item.port == 0 ? PrinterCatalog.defaultESCPOSPort : item.port)
+    }
+
+    func addManual(host: String, portText: String) {
+        let port = Int(portText) ?? PrinterCatalog.defaultESCPOSPort
+        addPrinter(host: host, port: port, driver: manualDriver)
+    }
+
+    func printer(id: String) -> SavedPrinter? {
+        printers.first(where: { $0.id == id })
+    }
+
+    func updatePrinter(_ printer: SavedPrinter) {
+        if let index = printers.firstIndex(where: { $0.id == printer.id }) {
+            printers[index] = printer
+            persistPrinters()
+        }
+    }
+
+    func testPrint(_ printer: SavedPrinter) {
+        printerMessage = "Sending test print…"
+        Task {
+            let lines = FieldReceipts.testPrintLines(label: printer.label, now: Date())
+            await send(lines: lines, printer: printer)
+        }
+    }
+
+    var canPrintStats: Bool {
+        signedOutGate.canPrintStats(liveSales: liveSales)
+    }
+
+    var printStatsButtonTitle: String {
+        PrintStatsGate.buttonTitle(liveSales: liveSales)
+    }
+
+    func printStats() {
+        guard let sales = liveSales else {
+            printerMessage = PrintStatsGate.readFirstTitle
+            return
+        }
+        guard let id = selectedPrinterID, let printer = printers.first(where: { $0.id == id }) else {
+            printerMessage = "Choose a printer first."
+            return
+        }
+        printerMessage = "Sending stats…"
+        Task {
+            do {
+                let lines = FieldReceipts.statsLines(
+                    sales: sales,
+                    now: Date(),
+                    storeNumber: effectiveStoreNumber ?? sales.store
+                )
+                await send(lines: lines, printer: printer)
+            } catch {
+                printerMessage = "The stats receipt could not be built."
+            }
+        }
+    }
+
+    private func refreshPWRStatus(_ status: PWRSessionStatus) async {
+        accessibleStores = StorePick.choices(accessible: await pwr.accessibleStores)
+        if status == .ok, let saved = credentials.load() {
+            signedOutGate.explicitSignIn()
+            pwrSignedIn = true
+            pwrUserLabel = "Signed in as \(PWRRedaction.maskedUser(saved.username))"
+            pwrStatus = PWRSignInCopy.signedIn
+            if let picked = StorePick.preselect(
+                suggested: suggestStoreFromLocation ? session.cachedStore?.storeNumber : nil,
+                accessible: accessibleStores,
+                currentPick: pickedStore
+            ) {
+                pickStore(picked)
+            } else if let pickedStore, !accessibleStores.contains(pickedStore) {
+                self.pickedStore = nil
+                pickedStoreStore.save(nil)
+            }
+        } else {
+            pwrSignedIn = false
+            pwrStatus = PWRSignInCopy.message(for: status)
+        }
+    }
+
+    private func addPrinter(host: String, port: Int, driver: PrinterDriverKind? = nil) {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PrinterHostPolicy.isAllowed(trimmed, allowLoopback: false) else {
+            printerMessage = PrinterFailure.hostNotAllowed.plainMessage
+            return
+        }
+        guard let store = effectiveStoreNumber else {
+            printerMessage = "Find a store or type a store number first."
+            return
+        }
+        let location = PrinterLocation.defaultLocation
+        let chosen = driver ?? (port == PrinterCatalog.defaultESCPOSPort ? .escpos : .epos)
+        let printer = SavedPrinter(
+            label: PrinterLocation.automaticLabel(storeNumber: store, location: location),
+            storeNumber: store,
+            location: location,
+            driver: chosen,
+            host: trimmed,
+            port: port
+        )
+        printers.append(printer)
+        persistPrinters()
+        selectedPrinterID = printer.id
+        printerMessage = "Saved \(printer.label)."
+    }
+
+    private func persistPrinters() {
+        printerStore.save(printers)
+    }
+
+    private func send(lines: [String], printer: SavedPrinter) async {
+        do {
+            let receipt = try FieldReceipts.render(lines: lines, widthDots: printer.widthDots)
+            let result = await PrinterJobSender.send(
+                receipt: receipt,
+                printer: printer,
+                transport: transport,
+                allowLoopback: false
+            )
+            switch result {
+            case .printed:
+                printerMessage = "Printed on \(printer.label)."
+            case .sentUnconfirmed:
+                printerMessage = "Sent to \(printer.label)."
+            case .failed(let failure):
+                printerMessage = failure.plainMessage
+            case .unknown:
+                printerMessage = "The printer did not confirm the job."
+            }
+        } catch {
+            printerMessage = "The receipt could not be rendered."
+        }
+    }
+
+    private func handleLocation(_ result: Result<GeoPoint, Error>) async {
+        switch result {
+        case .failure(let error):
+            if error is LocationError {
+                storeStatus = StoreLookupStatusText.locationDenied
+            } else {
+                storeStatus = StoreLookupStatusText.locationUnread
+            }
+        case .success(let point):
+            if let override = session.overrideStoreNumber {
+                await refreshOverride(override, point: point)
+                return
+            }
+            do {
+                let nearby = try await lookup.nearbyStores(at: point)
+                guard let nearest = StoreGeometry.nearest(to: point, stores: nearby) else {
+                    storeStatus = StoreLookupStatusText.zeroStores
+                    return
+                }
+                let profile = (try? await lookup.profile(storeNumber: nearest.storeNumber)) ?? nearest
+                session.cachedStore = profile
+                sessionStore.save(session)
+                applyFix(point: point, store: profile, usedOverride: false)
+                if suggestStoreFromLocation,
+                   let suggested = StorePick.preselect(
+                    suggested: profile.storeNumber,
+                    accessible: accessibleStores,
+                    currentPick: pickedStore
+                   ) {
+                    pickStore(suggested)
+                }
+            } catch let failure as StoreLookupFailure {
+                storeStatus = StoreLookupStatusText.message(for: failure)
+            } catch {
+                storeStatus = StoreLookupStatusText.lookupFailed
+            }
+        }
+    }
+
+    private func refreshOverride(_ number: String, point: GeoPoint? = nil) async {
+        do {
+            let profile = try await lookup.profile(storeNumber: number)
+            session.cachedStore = profile
+            session.overrideStoreNumber = number
+            sessionStore.save(session)
+            if let point {
+                applyFix(point: point, store: profile, usedOverride: true)
+            } else {
+                storeStatus = "Using store \(profile.storeNumber)"
+                storeDetail = profile.address
+            }
+            relabelPrinters()
+        } catch {
+            session.overrideStoreNumber = number
+            sessionStore.save(session)
+            storeStatus = "Store \(number) could not be loaded."
+            relabelPrinters()
+        }
+    }
+
+    private func applyFix(point: GeoPoint, store: StoreRecord, usedOverride: Bool) {
+        let fix = StoreGeometry.evaluate(point: point, store: store, usedOverride: usedOverride)
+        lastFix = fix
+        if usedOverride {
+            storeStatus = fix.insideGeofence ? "At store \(store.storeNumber)" : "Using store \(store.storeNumber)"
+        } else {
+            storeStatus = fix.headline
+        }
+        storeDetail = fix.insideGeofence ? store.address : "\(store.address) · \(fix.detail)"
+    }
+
+    private func refreshCachedHeadline() {
+        if let override = session.overrideStoreNumber {
+            storeStatus = "Using store \(override)"
+            storeDetail = session.cachedStore?.address ?? ""
+        } else if let cached = session.cachedStore {
+            storeStatus = "Last store \(cached.storeNumber)"
+            storeDetail = cached.address
+        }
+    }
+
+    private func relabelPrinters() {
+        guard let store = effectiveStoreNumber else { return }
+        printers = printers.map { printer in
+            var next = printer
+            next.refreshAutomaticLabel(storeNumber: store)
+            return next
+        }
+        persistPrinters()
+    }
+
+    private static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        return formatter
+    }()
+}
