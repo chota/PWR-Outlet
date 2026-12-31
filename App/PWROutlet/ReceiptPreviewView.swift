@@ -5,6 +5,7 @@ import UIKit
 #endif
 
 struct ReceiptPreviewView: View {
+    @ObservedObject var model: FieldTestModel
     @State private var widthDots: Int = 512
     @State private var image: CGImage?
     @State private var status: String = ""
@@ -14,38 +15,43 @@ struct ReceiptPreviewView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Fixture receipt")
-                    .font(.headline)
-                HStack {
-                    Text("Width \(widthDots) dots")
-                    Spacer()
-                    Stepper(value: $widthDots, in: 256...832) {
-                        Text("\(widthDots)")
-                    }
-                    .labelsHidden()
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
+                if model.liveSales == nil {
+                    Text(PrintStatsGate.readFirstTitle)
+                        .font(.headline)
+                } else {
+                    Text("Live receipt")
+                        .font(.headline)
                     HStack {
-                        ForEach(presets, id: \.self) { preset in
-                            Button("\(preset)") {
-                                widthDots = preset
+                        Text("Width \(widthDots) dots")
+                        Spacer()
+                        Stepper(value: $widthDots, in: 256...832) {
+                            Text("\(widthDots)")
+                        }
+                        .labelsHidden()
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(presets, id: \.self) { preset in
+                                Button("\(preset)") {
+                                    widthDots = preset
+                                }
+                                .buttonStyle(.bordered)
                             }
-                            .buttonStyle(.bordered)
                         }
                     }
-                }
-                if let image {
-                    ScrollView {
-                        Image(decorative: image, scale: 1)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity)
-                            .background(Color.white)
+                    if let image {
+                        ScrollView {
+                            Image(decorative: image, scale: 1)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: .infinity)
+                                .background(Color.white)
+                        }
+                    } else {
+                        Text(status.isEmpty ? "Rendering…" : status)
+                            .foregroundStyle(.secondary)
                     }
-                } else {
-                    Text(status.isEmpty ? "Rendering…" : status)
-                        .foregroundStyle(.secondary)
                 }
             }
             .padding()
@@ -54,13 +60,20 @@ struct ReceiptPreviewView: View {
             .onChange(of: widthDots) { _, _ in
                 refresh()
             }
+            .onChange(of: model.salesLines) { _, _ in
+                refresh()
+            }
         }
     }
 
     private func refresh() {
+        guard let sales = model.liveSales else {
+            image = nil
+            status = PrintStatsGate.readFirstTitle
+            return
+        }
         do {
-            let input = try loadFixture()
-            let lines = P1Callout.receiptLines(input)
+            let lines = FieldReceipts.statsLines(sales: sales, now: Date())
             let rendered = try ReceiptRenderer.render(lines: lines, widthDots: widthDots)
             image = makeImage(rendered)
             status = ""
@@ -68,13 +81,6 @@ struct ReceiptPreviewView: View {
             image = nil
             status = "The receipt could not be rendered."
         }
-    }
-
-    private func loadFixture() throws -> P1Input {
-        guard let url = Bundle.main.url(forResource: "p1-callout.input", withExtension: "json") else {
-            throw RenderError.missingFont("p1-callout.input.json")
-        }
-        return try P1InputLoader.load(from: url)
     }
 
     private func makeImage(_ receipt: RenderedReceipt) -> CGImage? {

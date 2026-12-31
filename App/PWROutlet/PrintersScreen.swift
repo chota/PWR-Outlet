@@ -49,9 +49,10 @@ struct PrintersScreen: View {
                             Text(printer.label).tag(Optional(printer.id))
                         }
                     }
-                    Button("Print stats") {
+                    Button(model.printStatsButtonTitle) {
                         model.printStats()
                     }
+                    .disabled(!model.canPrintStats)
                 }
                 if !model.printerMessage.isEmpty {
                     Section {

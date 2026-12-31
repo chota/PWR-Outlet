@@ -12,7 +12,7 @@ struct FieldTestRootView: View {
                 .tabItem { Label("PWR", systemImage: "globe") }
             PrintersScreen(model: model)
                 .tabItem { Label("Printers", systemImage: "printer") }
-            ReceiptPreviewView()
+            ReceiptPreviewView(model: model)
                 .tabItem { Label("Preview", systemImage: "doc") }
         }
         .onAppear { model.start() }

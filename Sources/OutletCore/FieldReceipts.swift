@@ -1,5 +1,18 @@
 import Foundation
 
+public enum PrintStatsGate {
+    public static let readFirstTitle = "Read PWR first"
+    public static let printTitle = "Print stats"
+
+    public static func isEnabled(liveSales: PWRSalesValues?) -> Bool {
+        liveSales != nil
+    }
+
+    public static func buttonTitle(liveSales: PWRSalesValues?) -> String {
+        liveSales == nil ? readFirstTitle : printTitle
+    }
+}
+
 public enum FieldReceipts {
     public static func testPrintLines(label: String, now: Date) -> [String] {
         [
@@ -9,19 +22,8 @@ public enum FieldReceipts {
         ]
     }
 
-    public static func statsLines(
-        sales: PWRSalesValues?,
-        fixture: P1Input,
-        now: Date
-    ) -> [String] {
-        if let sales {
-            return P1Callout.receiptLines(liveInput(sales: sales, now: now))
-        }
-        var sample = fixture
-        sample.nowIso = isoString(now)
-        var lines = ["TEST DATA"]
-        lines.append(contentsOf: P1Callout.receiptLines(sample))
-        return lines
+    public static func statsLines(sales: PWRSalesValues, now: Date) -> [String] {
+        P1Callout.receiptLines(liveInput(sales: sales, now: now))
     }
 
     public static func render(lines: [String], widthDots: Int) throws -> RenderedReceipt {
@@ -29,7 +31,6 @@ public enum FieldReceipts {
     }
 
     /// Sales-only live input. Unread P1 fields stay missing or unreadable.
-    /// Fixture state, sanitizer time, and previous-slot values are never copied.
     static func liveInput(sales: PWRSalesValues, now: Date) -> P1Input {
         P1Input(
             schema: nil,

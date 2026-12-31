@@ -161,7 +161,23 @@ final class FieldTestModel: ObservableObject {
         }
     }
 
+    var liveSales: PWRSalesValues? {
+        web.lastSales
+    }
+
+    var canPrintStats: Bool {
+        PrintStatsGate.isEnabled(liveSales: liveSales)
+    }
+
+    var printStatsButtonTitle: String {
+        PrintStatsGate.buttonTitle(liveSales: liveSales)
+    }
+
     func printStats() {
+        guard let sales = liveSales else {
+            printerMessage = PrintStatsGate.readFirstTitle
+            return
+        }
         guard let id = selectedPrinterID, let printer = printers.first(where: { $0.id == id }) else {
             printerMessage = "Choose a printer first."
             return
@@ -169,9 +185,7 @@ final class FieldTestModel: ObservableObject {
         printerMessage = "Sending stats…"
         Task {
             do {
-                let fixture = try loadFixture()
-                let sales = currentSalesValues()
-                let lines = FieldReceipts.statsLines(sales: sales, fixture: fixture, now: Date())
+                let lines = FieldReceipts.statsLines(sales: sales, now: Date())
                 await send(lines: lines, printer: printer)
             } catch {
                 printerMessage = "The stats receipt could not be built."
@@ -309,18 +323,5 @@ final class FieldTestModel: ObservableObject {
             return next
         }
         persistPrinters()
-    }
-
-    private func currentSalesValues() -> PWRSalesValues? {
-        guard salesLines.count >= 2 else { return nil }
-        // Rebuild from the last successful read stored on the web controller.
-        return web.lastSales
-    }
-
-    private func loadFixture() throws -> P1Input {
-        guard let url = Bundle.main.url(forResource: "p1-callout.input", withExtension: "json") else {
-            throw RenderError.missingFont("p1-callout.input.json")
-        }
-        return try P1InputLoader.load(from: url)
     }
 }

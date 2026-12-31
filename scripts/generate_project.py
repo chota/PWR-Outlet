@@ -17,9 +17,7 @@ APP_SOURCES = sorted(
     str(path.relative_to(ROOT))
     for path in (ROOT / "App/PWROutlet").glob("*.swift")
 )
-APP_RESOURCES = [
-    "Tests/OutletCoreTests/Fixtures/p1-callout.input.json",
-]
+APP_RESOURCES: list[str] = []
 TEST_SOURCES = [
     "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift",
 ]

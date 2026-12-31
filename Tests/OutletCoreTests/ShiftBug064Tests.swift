@@ -4,7 +4,6 @@ import XCTest
 
 final class ShiftBug064Tests: XCTestCase {
     func testSHIFTSBUG064LiveStatsDoNotMixFixtureData() throws {
-        let fixture = try FixtureSupport.calloutInput()
         let sales = PWRSalesValues(
             store: "9001",
             royalty: "$1,204.50",
@@ -18,7 +17,7 @@ final class ShiftBug064Tests: XCTestCase {
             asOfEastern: "3:49PM"
         )
         let now = ISO8601DateFormatter().date(from: "2026-12-31T08:00:00Z")!
-        let lines = FieldReceipts.statsLines(sales: sales, fixture: fixture, now: now)
+        let lines = FieldReceipts.statsLines(sales: sales, now: now)
         let text = lines.joined(separator: "\n")
 
         XCTAssertFalse(text.contains("TEST DATA"))
@@ -34,14 +33,5 @@ final class ShiftBug064Tests: XCTestCase {
         XCTAssertTrue(text.contains("Some figures couldn't be read:"))
         XCTAssertTrue(lines.contains(PrintedClock.stamp(now)))
         XCTAssertFalse(text.contains("Printed 2:50 PM CT"))
-    }
-
-    func testSHIFTSBUG064TestDataReceiptUsesCurrentPrintTime() throws {
-        let fixture = try FixtureSupport.calloutInput()
-        let now = ISO8601DateFormatter().date(from: "2026-12-31T08:00:00Z")!
-        let lines = FieldReceipts.statsLines(sales: nil, fixture: fixture, now: now)
-        XCTAssertEqual(lines.first, "TEST DATA")
-        XCTAssertTrue(lines.contains(PrintedClock.stamp(now)))
-        XCTAssertFalse(lines.contains("Printed 2:50 PM CT"))
     }
 }
