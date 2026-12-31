@@ -59,7 +59,7 @@ extension PWRNativeSession: PWRReportSession {
         if latched { return .failed(latchStatus?.plainMessage ?? PWRSessionStatus.latched.plainMessage) }
         guard signedIn else { return .signedOut }
         guard !accessibleStores.isEmpty else { return .storeListUnavailable }
-        guard accessibleStores.contains(expectedStore) else { return .storeNotVisible(expectedStore) }
+        guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else { return .storeNotVisible(expectedStore) }
 
         let first = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, parse: parse)
         if case .mismatch = first {

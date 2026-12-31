@@ -83,6 +83,39 @@ public enum PrinterLabPatterns {
         return pack(width: width, height: height, pixels: pixels, text: "Darkness set")
     }
 
+    /// Bitmap shown on the Tape for a pattern. Raster patterns use the same
+    /// packed rows the driver would send.
+    public static func tapeReceipt(
+        pattern: PrinterLabPattern,
+        printer: SavedPrinter,
+        feedLines: Int
+    ) throws -> RenderedReceipt {
+        switch pattern {
+        case .widthRuler:
+            return try ruler(widthDots: printer.widthDots)
+        case .ditherSwatch:
+            return try ditherSwatch(widthDots: printer.widthDots)
+        case .darkness:
+            return try darkness(widthDots: printer.widthDots)
+        case .textSizes, .fontAB, .codePage:
+            return try ReceiptRenderer.render(
+                lines: textLines(kind: pattern, charsPerLine: printer.charsPerLine),
+                widthDots: printer.widthDots
+            )
+        case .barcode:
+            return try ReceiptRenderer.render(lines: ["Barcode CODE128", "ABC123"], widthDots: printer.widthDots)
+        case .qr:
+            return try ReceiptRenderer.render(lines: ["QR", "PWR Outlet"], widthDots: printer.widthDots)
+        case .cutFull:
+            return try ReceiptRenderer.render(lines: ["Full cut"], widthDots: printer.widthDots)
+        case .cutPartial:
+            return try ReceiptRenderer.render(lines: ["Partial cut"], widthDots: printer.widthDots)
+        case .feed:
+            let n = max(1, min(20, feedLines))
+            return try ReceiptRenderer.render(lines: ["Feed \(n) lines"], widthDots: printer.widthDots)
+        }
+    }
+
     public static func textLines(kind: PrinterLabPattern, charsPerLine: Int) -> [String] {
         let width = max(8, charsPerLine)
         switch kind {

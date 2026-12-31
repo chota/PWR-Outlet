@@ -5,21 +5,47 @@ struct StoreScreen: View {
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable {
-        case storeNumber
+        case username
+        case password
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Store") {
-                    Text(model.storeStatus)
-                        .font(.headline)
-                    if !model.storeDetail.isEmpty {
-                        Text(model.storeDetail)
+                if !model.pwrSignedIn {
+                    Section("PWR sign-in") {
+                        TextField("Username", text: $model.usernameText)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($focusedField, equals: .username)
+                        SecureField("Password", text: $model.passwordText)
+                            .focused($focusedField, equals: .password)
+                        Button("Sign in") {
+                            focusedField = nil
+                            model.signInPWR()
+                        }
+                        .accessibilityIdentifier("pwr-sign-in")
                     }
-                    Button("Find store") {
-                        focusedField = nil
-                        model.findStore()
+                } else {
+                    Section("Store") {
+                        if model.accessibleStores.isEmpty {
+                            Text("No store list yet.")
+                        } else {
+                            Picker("Store", selection: Binding(
+                                get: { model.pickedStore ?? "" },
+                                set: { model.pickStore($0) }
+                            )) {
+                                Text("Choose").tag("")
+                                ForEach(model.accessibleStores, id: \.self) { store in
+                                    Text(store).tag(store)
+                                }
+                            }
+                            .accessibilityIdentifier("store-picker")
+                        }
+                        Text(model.storeStatus)
+                        if !model.storeDetail.isEmpty {
+                            Text(model.storeDetail)
+                        }
                     }
                 }
                 Section("PWR") {
@@ -36,23 +62,9 @@ struct StoreScreen: View {
                     Button("Read Sales") {
                         model.readPWR()
                     }
-                    .disabled(model.readingPWR)
+                    .disabled(!model.canReadSales)
                     Button("Sign out") {
                         model.signOutPWR()
-                    }
-                }
-                Section("Override") {
-                    TextField("Store number", text: $model.overrideText)
-                        .keyboardType(.numberPad)
-                        .focused($focusedField, equals: .storeNumber)
-                        .accessibilityIdentifier("store-number")
-                    Button("Use this store") {
-                        focusedField = nil
-                        model.applyOverride()
-                    }
-                    Button("Clear override") {
-                        focusedField = nil
-                        model.clearOverride()
                     }
                 }
             }

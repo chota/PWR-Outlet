@@ -94,8 +94,12 @@ enum DeviceNetworkInfo {
 final class PathObserver: ObservableObject {
     @Published var path: NWPath?
     private let monitor = NWPathMonitor()
+    private var started = false
 
-    init() {
+    /// Starts only after the user asks for a network refresh.
+    func startIfNeeded() {
+        guard !started else { return }
+        started = true
         monitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
                 self?.path = path

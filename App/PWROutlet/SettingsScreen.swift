@@ -8,6 +8,7 @@ struct SettingsScreen: View {
     private enum Field: Hashable {
         case username
         case password
+        case goal(String)
     }
 
     var body: some View {
@@ -46,6 +47,13 @@ struct SettingsScreen: View {
                         model.applyWaitSetting(setting)
                     }
                 }
+                Section("Location") {
+                    Toggle("Suggest store from location", isOn: Binding(
+                        get: { model.suggestStoreFromLocation },
+                        set: { model.setSuggestStoreFromLocation($0) }
+                    ))
+                    .accessibilityIdentifier("suggest-store-from-location")
+                }
                 Section("Stores this login can see") {
                     if model.accessibleStores.isEmpty {
                         Text("No store list yet.")
@@ -62,15 +70,15 @@ struct SettingsScreen: View {
                         VStack(alignment: .leading) {
                             Text(MBRGoalsTable.weekdayNames[index])
                                 .font(.headline)
-                            goalField("Sales", value: model.mbrGoals.days[index].sales) { model.mbrGoals.days[index].sales = $0 }
-                            goalField("Load min", value: model.mbrGoals.days[index].loadMinutes) { model.mbrGoals.days[index].loadMinutes = $0 }
-                            goalField("eADT min", value: model.mbrGoals.days[index].eadtMinutes) { model.mbrGoals.days[index].eadtMinutes = $0 }
-                            goalField("Extremes %", value: model.mbrGoals.days[index].extremesPct) { model.mbrGoals.days[index].extremesPct = $0 }
+                            goalField("Sales", id: "sales-\(index)", value: model.mbrGoals.days[index].sales) { model.mbrGoals.days[index].sales = $0 }
+                            goalField("Load min", id: "load-\(index)", value: model.mbrGoals.days[index].loadMinutes) { model.mbrGoals.days[index].loadMinutes = $0 }
+                            goalField("eADT min", id: "eadt-\(index)", value: model.mbrGoals.days[index].eadtMinutes) { model.mbrGoals.days[index].eadtMinutes = $0 }
+                            goalField("Extremes %", id: "ext-\(index)", value: model.mbrGoals.days[index].extremesPct) { model.mbrGoals.days[index].extremesPct = $0 }
                         }
                     }
-                    goalField("Food variance %", value: model.mbrGoals.foodVariancePct) { model.mbrGoals.foodVariancePct = $0 }
-                    goalField("SPLH", value: model.mbrGoals.splh) { model.mbrGoals.splh = $0 }
-                    goalField("Week sales", value: model.mbrGoals.weekSales) { model.mbrGoals.weekSales = $0 }
+                    goalField("Food variance %", id: "food", value: model.mbrGoals.foodVariancePct) { model.mbrGoals.foodVariancePct = $0 }
+                    goalField("SPLH", id: "splh", value: model.mbrGoals.splh) { model.mbrGoals.splh = $0 }
+                    goalField("Week sales", id: "week-sales", value: model.mbrGoals.weekSales) { model.mbrGoals.weekSales = $0 }
                     Button("Save MBR Goals") {
                         model.saveMBRGoals(model.mbrGoals)
                     }
@@ -84,7 +92,7 @@ struct SettingsScreen: View {
         }
     }
 
-    private func goalField(_ title: String, value: Double?, set: @escaping (Double?) -> Void) -> some View {
+    private func goalField(_ title: String, id: String, value: Double?, set: @escaping (Double?) -> Void) -> some View {
         HStack {
             Text(title)
             TextField(title, text: Binding(
@@ -96,6 +104,8 @@ struct SettingsScreen: View {
             ))
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.trailing)
+            .focused($focusedField, equals: .goal(id))
+            .accessibilityIdentifier("mbr-goal-\(id)")
         }
     }
 }

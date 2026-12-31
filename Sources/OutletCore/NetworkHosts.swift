@@ -11,6 +11,7 @@ public enum NetworkHosts {
     public static let pwrAppURL = "https://pwr.dominos.com/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"
     public static let pwrReportJSONURL = "https://pwr.dominos.com/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON"
     public static let pwrScopeOptionsURL = "https://pwr.dominos.com/PWR/MobileJS/MobileJSWebService.asmx/GetScopeOptionsJSON"
+    public static let pwrStoreSelectorURL = "https://pwr.dominos.com/PWR/MobileJS/MobileJSWebService.asmx/GetPwrSpaPopupSelectionDataJSON?scopeCode=%22sr_selectmany%22"
     public static let pwrLogoutUserURL = "https://pwr.dominos.com/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser"
     public static let pwrLogoutPageURL = "https://pwr.dominos.com/PWR/Logout.aspx"
     public static let pwrKeysPost747URL = "https://pwr.dominos.com/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"

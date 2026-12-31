@@ -5,6 +5,11 @@ import XCTest
 @testable import PWROutlet
 
 final class FieldToolkitSimulatorTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        executionTimeAllowance = 60
+    }
+
     @MainActor
     func testToolkitScreensOpen() {
         let model = FieldTestModel(credentials: MemoryCredentialStore())
@@ -13,6 +18,7 @@ final class FieldToolkitSimulatorTests: XCTestCase {
         let screens: [AnyView] = [
             AnyView(FieldTestRootView()),
             AnyView(PrinterLabScreen(model: model)),
+            AnyView(TapeScreen(model: model)),
             AnyView(NetworkCheckScreen(model: model)),
             AnyView(ToolsScreen(model: model)),
             AnyView(PWRKitScreen(model: model)),
@@ -26,6 +32,32 @@ final class FieldToolkitSimulatorTests: XCTestCase {
             XCTAssertFalse(controller.view.bounds.isEmpty)
             XCTAssertFalse(containsWebView(controller.view), "toolkit screens must not show a web view")
         }
+    }
+
+    @MainActor
+    func testTapeOnlyPrintShowsEntry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tape-sim-\(UUID().uuidString)", isDirectory: true)
+        let model = FieldTestModel(credentials: MemoryCredentialStore(), tapeFolder: folder)
+        model.start()
+        model.clearTape()
+        model.selectedPrinterID = TapeOnlyPrinter.id
+        model.testPrint(model.tapeOnlyPrinter())
+        let finishBy = Date().addingTimeInterval(8)
+        while model.tapeEntries.isEmpty && Date() < finishBy {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        let entry = try XCTUnwrap(model.tapeEntries.last)
+        XCTAssertEqual(entry.status, .tapeOnly)
+        XCTAssertEqual(entry.printerLabel, "Tape only")
+        XCTAssertEqual(entry.packedRows.isEmpty, false)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let host = UIHostingController(rootView: TapeScreen(model: model))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        XCTAssertFalse(host.view.bounds.isEmpty)
+        XCTAssertEqual(model.tapeEntries.count, 1)
     }
 
     func testReaderSeesSyntheticPage() throws {

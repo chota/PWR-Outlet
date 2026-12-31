@@ -10,7 +10,7 @@ struct PrinterLabScreen: View {
                 Section("Printer") {
                     Picker("Saved printer", selection: $model.selectedPrinterID) {
                         Text("Choose").tag(Optional<String>.none)
-                        ForEach(model.printers) { printer in
+                        ForEach(model.selectablePrinters) { printer in
                             Text(printer.label).tag(Optional(printer.id))
                         }
                     }

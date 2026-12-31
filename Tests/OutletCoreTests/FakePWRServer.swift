@@ -16,7 +16,7 @@ final class FakePWRServer: @unchecked Sendable {
     var signInSucceeds = true
     var conflictOnRead = false
     var loggedOutOnce = false
-    var storeListJSON = #"{"d":"[{\"ScopeCode\":\"sr_2801\",\"Name\":\"Store-2801\"},{\"ScopeCode\":\"sr_2727\",\"Name\":\"Store-2727\"},{\"ScopeCode\":\"area_1\",\"Name\":\"Area\"}]"}"#
+    var storeListJSON = #"{"d":"{\"Data\":[{\"UNIQUEID\":\"sr_2801\"},{\"UNIQUEID\":\"sr_2727\"}]}"}"#
     var gridStoreOnly: String?
     var keysStoreOnly: String?
     var keysDelayMilliseconds: Int = 0
@@ -57,6 +57,10 @@ final class FakePWRServer: @unchecked Sendable {
         }
         port = UInt16(bigEndian: bound.sin_port)
         Thread { [weak self] in self?.acceptLoop() }.start()
+    }
+
+    func resetLoggedOutFlag() {
+        loggedOutServed = false
     }
 
     func stop() {
@@ -124,7 +128,7 @@ final class FakePWRServer: @unchecked Sendable {
             }
             return html(FakePWRPages.salesGrid)
         }
-        if method == "GET", path.hasSuffix("/GetScopeOptionsJSON") {
+        if method == "GET", path.hasSuffix("/GetPwrSpaPopupSelectionDataJSON") {
             return text(storeListJSON, type: "application/json")
         }
         if method == "GET", path.hasSuffix("/GetReportJSON") {

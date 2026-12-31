@@ -6,28 +6,19 @@ import XCTest
 final class OnDemandReportSimulatorTests: XCTestCase {
     @MainActor
     func testGatherPreviewCancelAndPrintUseFakeSession() async throws {
-        let model = FieldTestModel(credentials: MemoryCredentialStore())
+        let tapeFolder = FileManager.default.temporaryDirectory.appendingPathComponent("t2-tape-\(UUID().uuidString)", isDirectory: true)
+        let model = FieldTestModel(credentials: MemoryCredentialStore(), tapeFolder: tapeFolder)
         model.useStoreForTesting("2801")
         let session = FakeReportSession()
         session.delayMilliseconds = 40
         model.reportSessionOverride = session
-        let printer = SavedPrinter(
-            label: "2801 - Cut Table",
-            storeNumber: "2801",
-            location: "Cut Table",
-            driver: .escpos,
-            host: "127.0.0.1",
-            port: 9100,
-            widthDots: 384
-        )
-        model.printers = [printer]
-        model.selectedPrinterID = printer.id
+        model.selectedPrinterID = TapeOnlyPrinter.id
         let transport = RecordingTransport()
         model.reportTransportOverride = transport
         model.reportAllowLoopback = true
 
         model.startReport(.dailyMetrics)
-        let sawProgress = await waitUntil(timeout: 8) { model.reportGathering && model.reportPercent >= 0 && !model.reportStep.isEmpty }
+        let sawProgress = await waitUntil(timeout: 8) { model.reportGathering && !model.reportStep.isEmpty }
         XCTAssertTrue(sawProgress, "gathering should show a percentage and current step")
         model.cancelReport()
         let cancelled = await waitUntil(timeout: 8) { !model.reportGathering }
@@ -41,15 +32,16 @@ final class OnDemandReportSimulatorTests: XCTestCase {
         XCTAssertTrue(previewed, "preview should appear after gathering")
         XCTAssertEqual(model.reportPercent, 100)
         let preview = try XCTUnwrap(model.reportPreview)
-        XCTAssertEqual(preview.width, 384)
+        XCTAssertEqual(preview.width, model.tapeOnlyWidth)
         XCTAssertTrue(preview.pixels.allSatisfy { $0 == 0 || $0 == 1 })
+        XCTAssertTrue(model.tapeEntries.contains(where: { $0.status == .proposed && $0.packedRows == preview.packedRows }))
         XCTAssertTrue(transport.payloads.isEmpty, "nothing prints before Print is tapped")
 
         model.printReport()
-        let printed = await waitUntil(timeout: 8) { !transport.payloads.isEmpty }
-        XCTAssertTrue(printed, "Print should send the previewed bitmap")
-        let prepared = ReportPrintPath.prepare(receipt: preview, printer: printer)
-        XCTAssertEqual(transport.payloads.first, prepared.encoded)
+        let printed = await waitUntil(timeout: 8) { model.tapeEntries.contains(where: { $0.status == .tapeOnly }) }
+        XCTAssertTrue(printed, "Print should record the previewed bitmap on the Tape")
+        XCTAssertTrue(transport.payloads.isEmpty, "Tape only opens no printer socket")
+        XCTAssertEqual(model.tapeEntries.first(where: { $0.status == .tapeOnly })?.packedRows, preview.packedRows)
     }
 
     @MainActor

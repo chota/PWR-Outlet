@@ -4,6 +4,11 @@ import OutletCore
 @testable import PWROutlet
 
 final class KeychainSimulatorTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        executionTimeAllowance = 60
+    }
+
     func testKeychainUsesWhenUnlockedThisDeviceOnlyAndForgetDeletes() throws {
         let store = KeychainCredentialStore()
         try store.forget()

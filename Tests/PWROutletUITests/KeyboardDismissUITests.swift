@@ -5,20 +5,14 @@ final class KeyboardDismissUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        addUIInterruptionMonitor(withDescription: "Location") { alert in
-            let allow = alert.buttons["Allow While Using App"]
-            if allow.exists {
-                allow.tap()
-                return true
-            }
-            return false
-        }
-        app.tap()
+        let printers = app.tabBars.buttons["Printers"]
+        XCTAssertTrue(printers.waitForExistence(timeout: 8))
+        printers.tap()
 
-        let field = app.textFields["store-number"].exists
-            ? app.textFields["store-number"]
-            : app.textFields["Store number"]
-        XCTAssertTrue(field.waitForExistence(timeout: 8), "Store number field should be on screen")
+        let field = app.textFields["printer-port"].exists
+            ? app.textFields["printer-port"]
+            : app.textFields["Port"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "Printer port field should be on screen")
         field.tap()
 
         XCTAssertGreaterThan(app.keyboards.count, 0, "software keyboard should be visible")
@@ -32,12 +26,20 @@ final class KeyboardDismissUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         XCTAssertEqual(app.keyboards.count, 0, "keyboard should be gone after Done")
 
-        let printers = app.tabBars.buttons["Printers"]
-        XCTAssertTrue(printers.waitForExistence(timeout: 5))
-        printers.tap()
+        let store = app.tabBars.buttons["Store"]
+        XCTAssertTrue(store.waitForExistence(timeout: 5))
+        store.tap()
         XCTAssertTrue(
-            app.navigationBars["Printers"].waitForExistence(timeout: 5),
-            "Printers tab should open after the keyboard is dismissed"
+            app.navigationBars["Store"].waitForExistence(timeout: 5),
+            "Store tab should open after the keyboard is dismissed"
         )
+    }
+
+    func testLaunchDoesNotAskForLocation() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Store"].waitForExistence(timeout: 8))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 2))
     }
 }
