@@ -584,6 +584,10 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertTrue(diagnostics.contains("fields "))
         XCTAssertTrue(diagnostics.contains("CALLBACK proven-from-JS"))
         XCTAssertTrue(diagnostics.contains("JS-state unproven"))
+        XCTAssertTrue(diagnostics.contains("PTD-begin unproven"))
+        XCTAssertTrue(diagnostics.contains("POST-headers different"))
+        XCTAssertTrue(diagnostics.contains("date-source report-date-range"))
+        XCTAssertTrue(diagnostics.contains("row-kind data"))
         XCTAssertTrue(diagnostics.contains("rows "))
         XCTAssertFalse(diagnostics.contains("csrf-fixture-token"))
         XCTAssertFalse(diagnostics.contains("$1,000"))
@@ -646,6 +650,90 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertFalse(report.thisWeek.contains(where: { $0.cells.contains(.unreadable) && ReportCalendar.isoDate($0.date) <= "2027-01-05" }))
     }
 
+    func testStoreCellShapesMatchThePickedStore() {
+        let shapes = [
+            "2801",
+            "#2801",
+            "2801 - Sample Town",
+            "<a href=\"#\">2801</a>",
+            "2801\u{00A0}Sample",
+        ]
+        for shape in shapes {
+            let html = storeGrid(storeCell: shape)
+            let row = KeysReportParse.summaryRow(from: html, expectedStore: "2801")
+            XCTAssertEqual(row?.clubTime, "10.5", shape)
+            XCTAssertEqual(row?.extPct, "20.0", shape)
+        }
+        let scoped = storeGrid(storeCell: "Sample", rowHTMLExtra: "sr_2801")
+        XCTAssertEqual(KeysReportParse.summaryRow(from: scoped, expectedStore: "2801")?.clubTime, "10.5")
+    }
+
+    func testFooterStoreRowDoesNotMatch() {
+        let html = """
+        <div id="report-date-range">12/28/2026</div>
+        <table id="ASPxGridViewMainReport">
+        <tr><td class="dxgvHeader">Store</td><td class="dxgvHeader">Club Time</td></tr>
+        <tr class="dxgvFooter"><td class="dxgv">Current stores 2801</td><td class="dxgv">99.0</td></tr>
+        <tr class="dxgvDataRow"><td class="dxgv">Same stores</td><td class="dxgv">88.0</td></tr>
+        </table>
+        """
+        XCTAssertNil(KeysReportParse.summaryRow(from: html, expectedStore: "2801"))
+        let inspect = KeysReportParse.gridInspect(html, expectedStore: "2801")
+        XCTAssertFalse(inspect.storeMatched)
+        XCTAssertEqual(inspect.matchedRowKind, "footer")
+    }
+
+    func testMetricColumnsFollowHeaderTextWhenShuffled() {
+        let html = """
+        <div id="report-date-range">12/28/2026</div>
+        <table id="ASPxGridViewMainReport">
+        <tr>
+          <td class="dxgvHeader">Club Time</td>
+          <td class="dxgvHeader">Store</td>
+          <td class="dxgvHeader">% of Orders in Singles</td>
+          <td class="dxgvHeader">Avg Wait Time</td>
+          <td class="dxgvHeader">% of Est Extreme Deliveries</td>
+          <td class="dxgvHeader">Avg Order Load Time</td>
+        </tr>
+        <tr class="dxgvDataRow">
+          <td class="dxgv">11.5</td>
+          <td class="dxgv">#2801</td>
+          <td class="dxgv">62.0</td>
+          <td class="dxgv">3.0</td>
+          <td class="dxgv">20.0</td>
+          <td class="dxgv">7.5</td>
+        </tr>
+        </table>
+        """
+        let row = KeysReportParse.summaryRow(from: html, expectedStore: "2801")
+        XCTAssertEqual(row?.clubTime, "11.5")
+        XCTAssertEqual(row?.singlesPct, "62.0")
+        XCTAssertEqual(row?.avgWait, "3.0")
+        XCTAssertEqual(row?.extPct, "20.0")
+        XCTAssertEqual(row?.avgLoad, "7.5")
+        let inspect = KeysReportParse.gridInspect(html, expectedStore: "2801")
+        XCTAssertEqual(inspect.headerHits, "Ext 4 Load 5 Wait 3 Club 0 Sing 2")
+        XCTAssertEqual(inspect.storeCellShape, "#9999")
+        XCTAssertEqual(inspect.matchedRowKind, "data")
+    }
+
+    func testStoreOpenedDateWithoutReportRangeIsUnverified() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { _ in
+            "<div data-unverified-day=\"1\">Store opened 12/28/2026</div>"
+                + KeysFixturePages.keysSummary(store: "2801", club: "99.0")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        XCTAssertEqual(outcome, .failed("Mon 12/28: PWR didn't say which day this is."))
+        if case .clubTime(let report) = outcome {
+            XCTFail("numbers were printed: \(report.thisWeek)")
+        }
+    }
+
     func testPrintPathEncodesPreviewBitmap() throws {
         let report = P4ClubTimeReport.build(store: "2801", latest: ReportCalendar.parseISODate("2027-01-08")!, days: [:])
         let receipt = try P4ClubTimeRenderer.render(report, widthDots: 512)
@@ -662,6 +750,30 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertEqual(prepared.receipt.pixels, receipt.pixels)
         XCTAssertFalse(prepared.encoded.isEmpty)
         XCTAssertEqual(prepared.encoded, ESCPOSEncoder.encode(receipt: receipt, cut: true, bandHeight: printer.bandHeight))
+    }
+
+    private func storeGrid(storeCell: String, rowHTMLExtra: String = "") -> String {
+        """
+        <div id="report-date-range">12/28/2026</div>
+        <table id="ASPxGridViewMainReport">
+        <tr>
+          <td class="dxgvHeader">Store</td>
+          <td class="dxgvHeader">% of Est Extreme Deliveries</td>
+          <td class="dxgvHeader">Avg Order Load Time</td>
+          <td class="dxgvHeader">Avg Wait Time</td>
+          <td class="dxgvHeader">Club Time</td>
+          <td class="dxgvHeader">% of Orders in Singles</td>
+        </tr>
+        <tr class="dxgvDataRow" data-scope="\(rowHTMLExtra)">
+          <td class="dxgv">\(storeCell)</td>
+          <td class="dxgv">20.0</td>
+          <td class="dxgv">7.5</td>
+          <td class="dxgv">3.0</td>
+          <td class="dxgv">10.5</td>
+          <td class="dxgv">62.0</td>
+        </tr>
+        </table>
+        """
     }
 
     private func signedIn(_ server: FakePWRServer) async -> PWRNativeSession {

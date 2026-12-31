@@ -108,6 +108,9 @@ public struct KeysGridInspect: Equatable, Sendable {
     public var headers: Int
     public var storeMatched: Bool
     public var selectedDate: String
+    public var storeCellShape: String
+    public var headerHits: String
+    public var matchedRowKind: String
 }
 
 public enum KeysReportParse {
@@ -145,38 +148,114 @@ public enum KeysReportParse {
     }
     public static func summaryRow(from html: String, expectedStore: String) -> KeysSummaryRow? {
         let grid = DXGrid.parse(html)
-        guard let storeIndex = grid.headers.firstIndex(of: "Store") else { return nil }
-        guard let row = grid.rows.first(where: { storeIndex < $0.count && $0[storeIndex] == expectedStore }) else {
-            return nil
-        }
-        func cell(_ names: [String]) -> String? {
-            for name in names {
-                if let index = grid.headers.firstIndex(of: name), index < row.count {
-                    let value = row[index]
-                    return value.isEmpty ? nil : value
-                }
-            }
-            return nil
+        guard let match = matchedDataRow(grid, expectedStore: expectedStore) else { return nil }
+        let row = match.cells
+        func cell(_ name: String) -> String? {
+            guard let index = headerIndex(grid.headers, name), index < row.count else { return nil }
+            let value = normalizeCell(row[index])
+            return value.isEmpty ? nil : value
         }
         return KeysSummaryRow(
-            store: row[storeIndex],
-            royaltySales: cell(["Royalty Sales (Tot)", "Royalty Sales"]),
-            orderCount: cell(["Order Count"]),
-            foodVariance: cell(["Food Variance"]),
-            eadt: cell(["eADT"]),
-            singlesPct: cell(["% of Orders in Singles"]),
-            extPct: cell(["% of Est Extreme Deliveries"]),
-            avgLoad: cell(["Avg Order Load Time"]),
-            avgWait: cell(["Avg Wait Time"]),
-            clubTime: cell(["Club Time"]),
+            store: expectedStore,
+            royaltySales: cell("Royalty Sales (Tot)") ?? cell("Royalty Sales"),
+            orderCount: cell("Order Count"),
+            foodVariance: cell("Food Variance"),
+            eadt: cell("eADT"),
+            singlesPct: cell("% of Orders in Singles"),
+            extPct: cell("% of Est Extreme Deliveries"),
+            avgLoad: cell("Avg Order Load Time"),
+            avgWait: cell("Avg Wait Time"),
+            clubTime: cell("Club Time"),
             rangeShown: rangeShown(in: html)
         )
     }
 
     public static func shownStore(from html: String) -> String? {
         let grid = DXGrid.parse(html)
-        guard let storeIndex = grid.headers.firstIndex(of: "Store") else { return nil }
-        return grid.rows.first.flatMap { storeIndex < $0.count ? $0[storeIndex] : nil }
+        guard let storeIndex = headerIndex(grid.headers, "Store") else { return nil }
+        for (index, row) in grid.rows.enumerated() {
+            let htmlRow = index < grid.rowHTML.count ? grid.rowHTML[index] : ""
+            if isFooterLabel(row) { continue }
+            guard storeIndex < row.count else { continue }
+            if let number = storeNumber(in: row[storeIndex]) {
+                return number
+            }
+            if htmlRow.contains("sr_") {
+                return storeNumber(in: htmlRow)
+            }
+        }
+        return nil
+    }
+
+    static func normalizeCell(_ text: String) -> String {
+        text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ", options: .caseInsensitive)
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func storeCellMatches(_ cell: String, store: String) -> Bool {
+        let text = normalizeCell(cell)
+        let pattern = "^#?\(NSRegularExpression.escapedPattern(for: store))\\b"
+        return text.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    static func rowMatchesStore(cells: [String], html: String, headers: [String], store: String) -> Bool {
+        if isFooterLabel(cells) { return false }
+        if let storeIndex = headerIndex(headers, "Store"), storeIndex < cells.count, storeCellMatches(cells[storeIndex], store: store) {
+            return true
+        }
+        return html.contains("sr_\(store)")
+    }
+
+    private static func matchedDataRow(_ grid: DXGrid, expectedStore: String) -> (cells: [String], html: String)? {
+        for (index, row) in grid.rows.enumerated() {
+            let html = index < grid.rowHTML.count ? grid.rowHTML[index] : ""
+            if rowMatchesStore(cells: row, html: html, headers: grid.headers, store: expectedStore) {
+                return (row, html)
+            }
+        }
+        return nil
+    }
+
+    private static func headerIndex(_ headers: [String], _ name: String) -> Int? {
+        headers.firstIndex { normalizeCell($0) == name }
+    }
+
+    private static func isFooterLabel(_ cells: [String]) -> Bool {
+        let text = cells.map(normalizeCell).joined(separator: " ")
+        return text.localizedCaseInsensitiveContains("Current stores") || text.localizedCaseInsensitiveContains("Same stores")
+    }
+
+    private static func storeNumber(in text: String) -> String? {
+        let normalized = normalizeCell(text)
+        guard let match = normalized.range(of: #"#?(\d+)\b"#, options: .regularExpression) else { return nil }
+        return String(normalized[match]).replacingOccurrences(of: "#", with: "")
+    }
+
+    static func storeCellShape(_ text: String) -> String {
+        String(normalizeCell(text).map { character in
+            if character.isNumber { return "9" }
+            if character.isLetter { return character.isUppercase ? "A" : "a" }
+            return character
+        })
+    }
+
+    static func metricHeaderHits(_ headers: [String]) -> String {
+        let names = [
+            ("Ext", "% of Est Extreme Deliveries"),
+            ("Load", "Avg Order Load Time"),
+            ("Wait", "Avg Wait Time"),
+            ("Club", "Club Time"),
+            ("Sing", "% of Orders in Singles"),
+        ]
+        return names.map { label, header in
+            if let index = headerIndex(headers, header) {
+                return "\(label) \(index)"
+            }
+            return "\(label) missing"
+        }.joined(separator: " ")
     }
 
     public static func loadAndGoFooters(from html: String, expectedStore: String) -> LoadAndGoFooters? {
@@ -221,19 +300,19 @@ public enum KeysReportParse {
         }
     }
 
-    /// The report's own range from the grid or callback reply. Nil means the reply did not say which day it is.
-    /// Dates elsewhere on the page, including a Printed line, are ignored.
+    /// The report's own range. Only LASTPARAMS and #report-date-range count.
     public static func reportDateRange(in reply: String) -> String? {
-        if let params = lastParams(in: reply), let range = dateRange(in: params) {
-            return range
+        reportDateMatch(in: reply).range
+    }
+
+    public static func reportDateMatch(in reply: String) -> (range: String?, source: String) {
+        if let params = lastParams(in: reply), let range = dateRange(in: params) ?? singleDate(in: params) {
+            return (range, "LASTPARAMS")
         }
         if let owned = elementText(reply, id: "report-date-range"), let range = dateRange(in: owned) ?? singleDate(in: owned) {
-            return range
+            return (range, "report-date-range")
         }
-        if let gridRange = rangeBesideGrid(in: reply) {
-            return gridRange
-        }
-        return nil
+        return (nil, "none")
     }
 
     public static func shownDateLabel(in html: String) -> String? {
@@ -260,24 +339,6 @@ public enum KeysReportParse {
         return String(html[valueRange])
             .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private static func rangeBesideGrid(in reply: String) -> String? {
-        guard let table = reply.range(of: "id=\"ASPxGridViewMainReport\"", options: .caseInsensitive)
-                ?? reply.range(of: "id='ASPxGridViewMainReport'", options: .caseInsensitive)
-        else { return nil }
-        let before = String(reply[..<table.lowerBound])
-        let lines = before
-            .replacingOccurrences(of: "<[^>]+>", with: "\n", options: .regularExpression)
-            .split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !$0.lowercased().hasPrefix("printed") }
-        for line in lines.reversed() {
-            if let range = dateRange(in: line) ?? singleDate(in: line) {
-                return range
-            }
-        }
-        return nil
     }
 
     private static func dateRange(in text: String) -> String? {
@@ -343,10 +404,26 @@ public enum KeysReportParse {
 
     public static func gridInspect(_ html: String, expectedStore: String) -> KeysGridInspect {
         let grid = DXGrid.parse(html)
-        let storeIndex = grid.headers.firstIndex(of: "Store")
-        let matched = grid.rows.contains { row in
-            if let storeIndex, storeIndex < row.count, row[storeIndex] == expectedStore { return true }
-            return row.contains(expectedStore) || row.contains("sr_\(expectedStore)")
+        let match = matchedDataRow(grid, expectedStore: expectedStore)
+        let storeIndex = headerIndex(grid.headers, "Store")
+        let shapeSource: String
+        if let match, let storeIndex, storeIndex < match.cells.count {
+            shapeSource = match.cells[storeIndex]
+        } else if let storeIndex, let first = grid.rows.first, storeIndex < first.count {
+            shapeSource = first[storeIndex]
+        } else {
+            shapeSource = ""
+        }
+        let footerHit = grid.footers.contains { row in
+            isFooterLabel(row) || row.contains(where: { normalizeCell($0).contains(expectedStore) })
+        } || grid.rows.contains { isFooterLabel($0) }
+        let kind: String
+        if match != nil {
+            kind = "data"
+        } else if footerHit {
+            kind = "footer"
+        } else {
+            kind = "none"
         }
         let callback = html.contains("dxgv") || html.contains("/*DX*/") || html.contains("dxCallback")
         return KeysGridInspect(
@@ -354,8 +431,11 @@ public enum KeysReportParse {
             looksLikeCallback: callback,
             dataRows: grid.rows.count,
             headers: grid.headers.count,
-            storeMatched: matched,
-            selectedDate: selectedDateOption(in: html)
+            storeMatched: match != nil,
+            selectedDate: selectedDateOption(in: html),
+            storeCellShape: storeCellShape(shapeSource),
+            headerHits: metricHeaderHits(grid.headers),
+            matchedRowKind: kind
         )
     }
 
@@ -382,14 +462,33 @@ public enum KeysReportParse {
 struct DXGrid {
     var headers: [String]
     var rows: [[String]]
+    var rowHTML: [String]
     var footers: [[String]]
 
     static func parse(_ html: String) -> DXGrid {
-        DXGrid(
+        let parsedRows = rowBlocks(html, rowClass: "dxgvDataRow")
+        return DXGrid(
             headers: cells(html, pattern: #"class="[^"]*dxgvHeader[^"]*"[^>]*>(.*?)</t[dh]>"#),
-            rows: rows(html, rowClass: "dxgvDataRow"),
+            rows: parsedRows.map(\.cells),
+            rowHTML: parsedRows.map(\.html),
             footers: rows(html, rowClass: "dxgvFooter") + footerRow(html)
         )
+    }
+
+    private static func rowBlocks(_ html: String, rowClass: String) -> [(cells: [String], html: String)] {
+        guard let regex = try? NSRegularExpression(
+            pattern: "\(NSRegularExpression.escapedPattern(for: rowClass))[\\s\\S]*?</tr>",
+            options: [.caseInsensitive]
+        ) else {
+            return []
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        return regex.matches(in: html, options: [], range: range).compactMap { match in
+            guard let rowRange = Range(match.range, in: html) else { return nil }
+            let block = String(html[rowRange])
+            let values = cells(block, pattern: #"class="[^"]*dxgv[^"]*"[^>]*>(.*?)</td>"#)
+            return values.isEmpty ? nil : (values, block)
+        }
     }
 
     private static func footerRow(_ html: String) -> [[String]] {
@@ -423,10 +522,7 @@ struct DXGrid {
         let range = NSRange(html.startIndex..<html.endIndex, in: html)
         var values = regex.matches(in: html, options: [], range: range).compactMap { match -> String? in
             guard match.numberOfRanges > 1, let inner = Range(match.range(at: 1), in: html) else { return nil }
-            return String(html[inner])
-                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-                .replacingOccurrences(of: "&nbsp;", with: " ")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return KeysReportParse.normalizeCell(String(html[inner]))
         }
         while values.last?.isEmpty == true {
             values.removeLast()

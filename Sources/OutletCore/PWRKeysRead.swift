@@ -126,10 +126,11 @@ extension PWRNativeSession: PWRReportSession {
             )
             if userSignedOut || started != generation { return .signedOut }
             let inspect = KeysReportParse.gridInspect(grid.body, expectedStore: expectedStore)
-            let shown = KeysReportParse.reportDateRange(in: grid.body) ?? "none"
+            let dateMatch = KeysReportParse.reportDateMatch(in: grid.body)
+            let shown = dateMatch.range ?? "none"
             let fieldNames = bodyFields.map(\.0).joined(separator: ",")
             noteKeys(
-                "\(reportName) requested \(ReportCalendar.slashDate(day)) option \(scope.optionName) args \(KeysGridCallback.argsShape(args)) fields \(fieldNames) reply bytes \(inspect.bytes) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") range \(shown) GET proven POST-order proven CALLBACK proven-from-JS BusLatest proven-earlier BusCustom proven-earlier BusPTD proven-earlier BusWTD unproven JS-state unproven"
+                "\(reportName) requested \(ReportCalendar.slashDate(day)) option \(scope.optionName) args \(KeysGridCallback.argsShape(args)) fields \(fieldNames) reply bytes \(inspect.bytes) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") store-shape \(inspect.storeCellShape) headers-found \(inspect.headerHits) row-kind \(inspect.matchedRowKind) range \(shown) date-source \(dateMatch.source) GET proven POST-order proven CALLBACK proven-from-JS Bus callback proven-live-12/31-12:46AM isNewReport=1 proven-live isNewReport-later-same-page not-used BusLatest proven-earlier BusCustom proven-earlier BusPTD proven-earlier BusWTD unproven PTD-begin unproven row-type unproven JS-state unproven POST-headers different"
             )
             if grid.status != 200 {
                 return .failed("PWR error \(grid.status) on grid")

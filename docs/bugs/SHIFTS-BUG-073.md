@@ -56,15 +56,26 @@ From-JS:
 - A native client can send the Custom callback directly after the initial GET.
 - `#date-selection` is a menu, not a posted select. Custom dates are date boxes, not posted selector fields.
 
-Unproven. The next phone log will prove or disprove each of these:
+Proven live 12/31 12:46 AM CT on `5d54daad`:
 
-- A direct `BusCustom` or `BusLatest` callback for one store on Keys Summary. The Dec 31 capture recorded only the initial-load callback.
-- `isNewReport` staying `1` on later day reads of the same report.
+- A direct single-store `BusCustom` callback for 12/21 through 12/29 and a `BusLatest` callback for 12/30 each returned callback 200, about 66 KB, 1 row, and 23 headers.
+- `isNewReport=1` after each fresh GET.
+
+Not used:
+
+- `isNewReport` on later same-page requests. Each day read starts with a fresh GET.
+
+Different from the browser capture:
+
+- POST headers. The app sends Accept `application/json, text/javascript, */*; q=0.01`, `X-Requested-With: XMLHttpRequest`, and `RequestVerificationToken`. The capture sent Accept `*/*` and no `X-Requested-With`.
+
+Unproven:
+
 - Week to Date option value `BusWTD`.
 - Period-to-date begin date. The read currently sends the last Sunday as both begin and end.
 - Empty JavaScript state fields: `ASPxGridViewMainReport`, the three `$DXContextMenu_*` fields, `ASPxPopupControl1State`, `LegalMsgPopupState`, `DXScript`, and `DXCss`.
 - The row-type default. The callback sends that field empty.
-- Where the report's own date range appears in a live Keys Summary reply.
+- Where the live reply carries the date. The log line records `LASTPARAMS` or `report-date-range` when one of those matched.
 
 ## Tests
 
