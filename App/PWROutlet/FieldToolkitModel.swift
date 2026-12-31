@@ -39,6 +39,10 @@ extension FieldTestModel {
 
     func runEPOSStatus() {
         guard let printer = labPrinter() else { return }
+        if TapeOnlyPrinter.isTapeOnly(printer) {
+            labMessage = "Tape only has no printer to query."
+            return
+        }
         labMessage = "Reading ePOS status…"
         Task {
             do {
@@ -58,6 +62,10 @@ extension FieldTestModel {
 
     func runESCPOSStatus() {
         guard let printer = labPrinter() else { return }
+        if TapeOnlyPrinter.isTapeOnly(printer) {
+            labMessage = "Tape only has no printer to query."
+            return
+        }
         labMessage = "Reading ESC/POS status…"
         Task.detached {
             do {
@@ -84,6 +92,24 @@ extension FieldTestModel {
         Task {
             let started = Date()
             do {
+                let receipt = try PrinterLabPatterns.tapeReceipt(
+                    pattern: pattern,
+                    printer: printer,
+                    feedLines: feedLines
+                )
+                if TapeOnlyPrinter.isTapeOnly(printer) {
+                    TapePrint.record(
+                        store: tapeStore,
+                        receipt: receipt,
+                        printerLabel: TapeOnlyPrinter.label,
+                        status: .tapeOnly,
+                        title: pattern.title
+                    )
+                    tapeEntries = tapeStore.snapshot()
+                    labMessage = "Added \(pattern.title) to the tape."
+                    DiagnosticsLog.shared.append(category: "printer", message: labMessage)
+                    return
+                }
                 let payload: Data
                 if printer.driver == .escpos {
                     payload = try PrinterLabPatterns.escposJob(pattern: pattern, printer: printer, feedLines: feedLines)
@@ -95,13 +121,44 @@ extension FieldTestModel {
                 switch result {
                 case .printed:
                     labMessage = "Printed \(pattern.title) on \(printer.label)."
+                    TapePrint.record(
+                        store: tapeStore,
+                        receipt: receipt,
+                        printerLabel: printer.label,
+                        status: .sent,
+                        title: pattern.title
+                    )
                 case .sentUnconfirmed:
                     labMessage = "Sent \(pattern.title) to \(printer.label)."
+                    TapePrint.record(
+                        store: tapeStore,
+                        receipt: receipt,
+                        printerLabel: printer.label,
+                        status: .sent,
+                        title: pattern.title
+                    )
                 case .failed(let failure):
                     labMessage = failure.plainMessage
+                    TapePrint.record(
+                        store: tapeStore,
+                        receipt: receipt,
+                        printerLabel: printer.label,
+                        status: .failed,
+                        failureReason: failure.plainMessage,
+                        title: pattern.title
+                    )
                 case .unknown:
                     labMessage = "The printer did not confirm the job."
+                    TapePrint.record(
+                        store: tapeStore,
+                        receipt: receipt,
+                        printerLabel: printer.label,
+                        status: .failed,
+                        failureReason: labMessage,
+                        title: pattern.title
+                    )
                 }
+                tapeEntries = tapeStore.snapshot()
                 DiagnosticsLog.shared.append(
                     category: "printer",
                     message: "Job \(pattern.title) \(payload.count) bytes, \(ms) ms, \(labMessage)"
@@ -119,6 +176,10 @@ extension FieldTestModel {
         }
         guard let printer = selectedSavedPrinter() else {
             labMessage = "Choose a saved printer first."
+            return
+        }
+        if TapeOnlyPrinter.isTapeOnly(printer) {
+            labMessage = "Tape only has no printer port. Choose a saved printer for the raw console."
             return
         }
         guard let bytes = NVCommandGuard.parseHex(rawHex) else {
@@ -160,6 +221,7 @@ extension FieldTestModel {
     }
 
     func refreshNetwork() {
+        pathObserver.startIfNeeded()
         let snap = DeviceNetworkInfo.snapshot(path: pathObserver.path)
         networkSnapshot = snap
         DiagnosticsLog.shared.append(category: "network", message: "Path \(snap.pathLabel), IP \(snap.wifiIP)")
@@ -171,7 +233,13 @@ extension FieldTestModel {
             networkSnapshot.localNetwork = "Add a printer or type a host, then check again."
             return
         }
-        networkSnapshot.localNetwork = DeviceNetworkInfo.probeLocalNetwork(host: host)
+        networkSnapshot.localNetwork = "Checking local network…"
+        Task.detached {
+            let message = DeviceNetworkInfo.probeLocalNetwork(host: host)
+            await MainActor.run {
+                self.networkSnapshot.localNetwork = message
+            }
+        }
     }
 
     func runHTTPSChecks() {
@@ -188,6 +256,10 @@ extension FieldTestModel {
     func runPrinterLatency() {
         guard let printer = labPrinter() ?? printers.first else {
             latencyMessage = "Choose a printer first."
+            return
+        }
+        if TapeOnlyPrinter.isTapeOnly(printer) {
+            latencyMessage = "Tape only has no printer to measure."
             return
         }
         latencyMessage = "Measuring printer latency…"
@@ -328,6 +400,12 @@ extension FieldTestModel {
             try? extra.1.write(to: folder.appendingPathComponent(extra.0))
             extraNames.append(extra.0)
         }
+        if let tapePNG = pendingTapePNG {
+            let name = "tape.png"
+            try? tapePNG.write(to: folder.appendingPathComponent(name))
+            extraNames.append(name)
+            pendingTapePNG = nil
+        }
         report.extraFiles = extraNames
         reports.insert(report, at: 0)
         reportStore.save(reports)
@@ -359,6 +437,9 @@ extension FieldTestModel {
 
     func labPrinter() -> SavedPrinter? {
         if let printer = selectedSavedPrinter() {
+            if TapeOnlyPrinter.isTapeOnly(printer) {
+                return printer
+            }
             var next = printer
             let typed = labHost.trimmingCharacters(in: .whitespacesAndNewlines)
             if !typed.isEmpty { next.host = typed }
@@ -381,9 +462,9 @@ extension FieldTestModel {
 
     func selectedSavedPrinter() -> SavedPrinter? {
         if let id = selectedPrinterID {
-            return printers.first(where: { $0.id == id })
+            return printer(id: id)
         }
-        return printers.first
+        return tapeOnlyPrinter()
     }
 
     private func persistOverrides() {

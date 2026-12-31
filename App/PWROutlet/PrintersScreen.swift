@@ -51,6 +51,23 @@ struct PrintersScreen: View {
                         model.addManual(host: host, portText: port)
                     }
                 }
+                Section("Tape only") {
+                    Text("Prints to the Tape tab and opens no network connection.")
+                        .font(.caption)
+                    Stepper(
+                        "Width \(model.tapeOnlyWidth) dots",
+                        value: Binding(
+                            get: { model.tapeOnlyWidth },
+                            set: { model.updatePrinter(TapeOnlyPrinter.printer(widthDots: $0)) }
+                        ),
+                        in: 256...832
+                    )
+                    Button("Test print") {
+                        model.selectedPrinterID = TapeOnlyPrinter.id
+                        model.testPrint(model.tapeOnlyPrinter())
+                    }
+                    .accessibilityIdentifier("printer-tape-only")
+                }
                 Section("Saved printers") {
                     ForEach(model.printers) { printer in
                         PrinterRow(printer: printer, model: model, focusedField: $focusedField)
@@ -59,7 +76,7 @@ struct PrintersScreen: View {
                 Section("Print stats") {
                     Picker("Printer", selection: $model.selectedPrinterID) {
                         Text("Choose").tag(Optional<String>.none)
-                        ForEach(model.printers) { printer in
+                        ForEach(model.selectablePrinters) { printer in
                             Text(printer.label).tag(Optional(printer.id))
                         }
                     }

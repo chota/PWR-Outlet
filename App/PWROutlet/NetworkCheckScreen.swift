@@ -38,7 +38,6 @@ struct NetworkCheckScreen: View {
             }
             .navigationTitle("Network")
             .accessibilityIdentifier("toolkit.network")
-            .onAppear { model.refreshNetwork() }
         }
     }
 }

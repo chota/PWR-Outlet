@@ -38,7 +38,6 @@ struct PWRKitScreen: View {
         }
         .navigationTitle("PWR kit")
         .accessibilityIdentifier("toolkit.pwr")
-        .onAppear { model.refreshPWRKit() }
     }
 }
 

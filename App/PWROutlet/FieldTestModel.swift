@@ -56,6 +56,9 @@ final class FieldTestModel: ObservableObject {
     @Published var logFilter = "All"
     @Published var reports: [ProblemReport] = []
     @Published var showReporter = false
+    @Published var tapeEntries: [TapeEntry] = []
+    @Published var tapeOnlyWidth = PrinterCatalog.defaultWidthDots
+    @Published var pendingTapePNG: Data?
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
@@ -63,6 +66,7 @@ final class FieldTestModel: ObservableObject {
     let transport = DevicePrinterTransport()
     let pathObserver = PathObserver()
     let reportStore: FileReportStore
+    let tapeStore: TapeStore
 
     private let printerStore: FilePrinterStore
     private let sessionStore: FileStoreSessionStore
@@ -74,7 +78,8 @@ final class FieldTestModel: ObservableObject {
 
     init(
         credentials: PWRCredentialStoring = KeychainCredentialStore(),
-        pwrBaseURL: URL = URL(string: NetworkHosts.pwrOrigin)!
+        pwrBaseURL: URL = URL(string: NetworkHosts.pwrOrigin)!,
+        tapeFolder: URL? = nil
     ) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -82,8 +87,21 @@ final class FieldTestModel: ObservableObject {
         printerStore = FilePrinterStore(url: folder.appendingPathComponent("saved-printers.json"))
         sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
         reportStore = FileReportStore(folder: folder.appendingPathComponent("reports", isDirectory: true))
+        tapeStore = TapeStore(folder: tapeFolder ?? folder.appendingPathComponent("tape", isDirectory: true))
         self.credentials = credentials
         pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared)
+        tapeEntries = tapeStore.snapshot()
+        if let stored = UserDefaults.standard.object(forKey: "tape-only-width") as? Int {
+            tapeOnlyWidth = stored
+        }
+    }
+
+    var selectablePrinters: [SavedPrinter] {
+        [tapeOnlyPrinter()] + printers
+    }
+
+    func tapeOnlyPrinter() -> SavedPrinter {
+        TapeOnlyPrinter.printer(widthDots: tapeOnlyWidth)
     }
 
     var effectiveStoreNumber: String? {
@@ -93,8 +111,10 @@ final class FieldTestModel: ObservableObject {
     func start() {
         session = sessionStore.load()
         printers = printerStore.load()
+        tapeStore.prune()
+        tapeEntries = tapeStore.snapshot()
         if selectedPrinterID == nil {
-            selectedPrinterID = printers.first?.id
+            selectedPrinterID = TapeOnlyPrinter.id
         }
         if let override = session.overrideStoreNumber {
             overrideText = override
@@ -294,10 +314,18 @@ final class FieldTestModel: ObservableObject {
     }
 
     func printer(id: String) -> SavedPrinter? {
-        printers.first(where: { $0.id == id })
+        if TapeOnlyPrinter.isTapeOnly(id: id) {
+            return tapeOnlyPrinter()
+        }
+        return printers.first(where: { $0.id == id })
     }
 
     func updatePrinter(_ printer: SavedPrinter) {
+        if TapeOnlyPrinter.isTapeOnly(printer) {
+            tapeOnlyWidth = printer.widthDots
+            UserDefaults.standard.set(printer.widthDots, forKey: "tape-only-width")
+            return
+        }
         if let index = printers.firstIndex(where: { $0.id == printer.id }) {
             printers[index] = printer
             persistPrinters()
@@ -325,7 +353,7 @@ final class FieldTestModel: ObservableObject {
             printerMessage = PrintStatsGate.readFirstTitle
             return
         }
-        guard let id = selectedPrinterID, let printer = printers.first(where: { $0.id == id }) else {
+        guard let id = selectedPrinterID, let printer = printer(id: id) else {
             printerMessage = "Choose a printer first."
             return
         }
@@ -384,24 +412,59 @@ final class FieldTestModel: ObservableObject {
         printerStore.save(printers)
     }
 
+    func recordProposedPreview(_ receipt: RenderedReceipt) {
+        TapePrint.record(
+            store: tapeStore,
+            receipt: receipt,
+            printerLabel: selectedPrinterLabel(),
+            status: .proposed,
+            title: "Preview"
+        )
+        tapeEntries = tapeStore.snapshot()
+    }
+
+    func clearTape() {
+        tapeStore.clear()
+        tapeEntries = []
+    }
+
+    func attachTapeToReport(_ entry: TapeEntry) {
+        pendingTapePNG = TapeImage.pngData(entry)
+        showReporter = true
+    }
+
+    private func selectedPrinterLabel() -> String {
+        if let id = selectedPrinterID, let printer = printer(id: id) {
+            return printer.label
+        }
+        return TapeOnlyPrinter.label
+    }
+
     private func send(lines: [String], printer: SavedPrinter) async {
         do {
             let receipt = try FieldReceipts.render(lines: lines, widthDots: printer.widthDots)
-            let result = await PrinterJobSender.send(
+            let result = await TapePrint.send(
                 receipt: receipt,
                 printer: printer,
+                store: tapeStore,
                 transport: transport,
-                allowLoopback: false
+                allowLoopback: false,
+                title: lines.first ?? "Receipt"
             )
-            switch result {
-            case .printed:
-                printerMessage = "Printed on \(printer.label)."
-            case .sentUnconfirmed:
-                printerMessage = "Sent to \(printer.label)."
-            case .failed(let failure):
-                printerMessage = failure.plainMessage
-            case .unknown:
-                printerMessage = "The printer did not confirm the job."
+            tapeEntries = tapeStore.snapshot()
+            if TapeOnlyPrinter.isTapeOnly(printer) {
+                printerMessage = "Added to the tape."
+            } else {
+                switch result {
+                case .printed:
+                    printerMessage = "Printed on \(printer.label)."
+                case .sentUnconfirmed:
+                    printerMessage = "Sent to \(printer.label)."
+                case .failed(let failure):
+                    printerMessage = failure.plainMessage
+                case .unknown:
+                    printerMessage = "The printer did not confirm the job."
+                }
             }
             DiagnosticsLog.shared.append(category: "printer", message: "Print \(printer.label): \(printerMessage)")
         } catch {

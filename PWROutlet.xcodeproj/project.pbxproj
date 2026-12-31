@@ -26,6 +26,8 @@
 		C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */; };
 		47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */; };
 		660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10682CB1A234C9B020F8B913 /* StoreScreen.swift */; };
+		DE692E37D772564D8B588F08 /* TapeImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF59D70D7CB29F55638DDF12 /* TapeImage.swift */; };
+		CF5862AD1E0BC1336B53008F /* TapeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04F5E75470E574AFDF55CC7 /* TapeScreen.swift */; };
 		D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99456168534750D9D1F1955 /* ToolsScreen.swift */; };
 		7C97CBF4AE6FFD70341797C7 /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 		3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */; };
@@ -62,6 +64,8 @@
 		2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptPreviewView.swift"; path = "App/PWROutlet/ReceiptPreviewView.swift"; sourceTree = SOURCE_ROOT; };
 		6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsScreen.swift"; path = "App/PWROutlet/SettingsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		10682CB1A234C9B020F8B913 /* StoreScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreScreen.swift"; path = "App/PWROutlet/StoreScreen.swift"; sourceTree = SOURCE_ROOT; };
+		EF59D70D7CB29F55638DDF12 /* TapeImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TapeImage.swift"; path = "App/PWROutlet/TapeImage.swift"; sourceTree = SOURCE_ROOT; };
+		B04F5E75470E574AFDF55CC7 /* TapeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TapeScreen.swift"; path = "App/PWROutlet/TapeScreen.swift"; sourceTree = SOURCE_ROOT; };
 		D99456168534750D9D1F1955 /* ToolsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ToolsScreen.swift"; path = "App/PWROutlet/ToolsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		98817DE51F0835E77169375A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "App/PWROutlet/Info.plist"; sourceTree = SOURCE_ROOT; };
 		02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldToolkitSimulatorTests.swift"; path = "Tests/PWROutletAppTests/FieldToolkitSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
@@ -141,6 +145,8 @@
 				2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */,
 				6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */,
 				10682CB1A234C9B020F8B913 /* StoreScreen.swift */,
+				EF59D70D7CB29F55638DDF12 /* TapeImage.swift */,
+				B04F5E75470E574AFDF55CC7 /* TapeScreen.swift */,
 				D99456168534750D9D1F1955 /* ToolsScreen.swift */,
 				98817DE51F0835E77169375A /* Info.plist */,
 				02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */,
@@ -324,6 +330,8 @@
 				C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */,
 				47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */,
 				660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */,
+				DE692E37D772564D8B588F08 /* TapeImage.swift in Sources */,
+				CF5862AD1E0BC1336B53008F /* TapeScreen.swift in Sources */,
 				D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
