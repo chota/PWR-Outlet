@@ -33,32 +33,31 @@ final class ShiftBug066Tests: XCTestCase {
         XCTAssertFalse(stopped)
     }
 
-    func testSignOutStopsWebWorkBeforeReturningWhenCapIsHit() async throws {
+    func testSignOutShowsWaitingAndDoesNotOverlapLogout() async throws {
         let queue = PWRActionQueue(clock: SystemPWRClock())
         let started = expectation(description: "running")
-        let stopped = AsyncFlag()
+        let release = AsyncFlag()
+        let waiting = AsyncFlag()
 
         async let running: String = queue.perform {
             started.fulfill()
-            while true {
-                try Task.checkCancellation()
-                try await Task.sleep(nanoseconds: 20_000_000)
-            }
+            await release.wait()
+            return "running"
         }
         await fulfillment(of: [started], timeout: 2)
-        await queue.signOut {
-            await stopped.open()
+        let signOutTask = Task {
+            await queue.signOut(onStillWaiting: { await waiting.open() })
         }
-        let didStop = await stopped.isOpen
-        XCTAssertTrue(didStop, "web work must be stopped before sign out returns")
+        try await Task.sleep(nanoseconds: 2_100_000_000)
+        let sawWaiting = await waiting.isOpen
+        XCTAssertTrue(sawWaiting)
         let stillRunning = await queue.isRunning
-        XCTAssertFalse(stillRunning)
-        do {
-            _ = try await running
-            XCTFail("running action should stop at the 2 s cap")
-        } catch {
-            XCTAssertTrue(error is PWRQueueError || error is CancellationError)
-        }
+        XCTAssertTrue(stillRunning)
+        await release.open()
+        _ = try await running
+        await signOutTask.value
+        let finished = await queue.isRunning
+        XCTAssertFalse(finished)
     }
 
     func testReadThatFinishesAfterSignOutIsDiscarded() {

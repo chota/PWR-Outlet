@@ -289,14 +289,14 @@ extension FieldTestModel {
             signInState = signedIn ? "Signed in" : "Signed out"
             cookieLines = await pwr.cookieSummaries()
             pwrPath = await pwr.lastPagePath
-            accessibleStores = await pwr.accessibleStores
+            accessibleStores = StorePick.choices(accessible: await pwr.accessibleStores)
         }
     }
 
     func showReaderSees() {
         Task {
             guard let store = effectiveStoreNumber else {
-                readerSeesLines = ["Find a store or type a store number first."]
+                readerSeesLines = ["Pick a store first."]
                 return
             }
             await pwr.setOverrides(overrides)
@@ -313,7 +313,7 @@ extension FieldTestModel {
     func snapshotPage() {
         Task {
             guard let store = effectiveStoreNumber else {
-                kitMessage = "Find a store or type a store number first."
+                kitMessage = "Pick a store first."
                 return
             }
             let status = await pwr.fetchPageForKit(expectedStore: store)

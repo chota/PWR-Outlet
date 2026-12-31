@@ -160,94 +160,40 @@ public enum PWRFormParser {
 }
 
 public enum PWRStoreAccess {
-    /// One parser for the accessible-store list. Swap the source later without changing callers.
+    public static let selectorPath = "/PWR/MobileJS/MobileJSWebService.asmx/GetPwrSpaPopupSelectionDataJSON?scopeCode=%22sr_selectmany%22"
+
+    /// Decode the body as JSON, decode `d` again, then read Data[].UNIQUEID values of the form sr_<store>.
+    /// A malformed row makes the whole list unreadable. An empty list is readable but not allowed.
     public static func parse(_ data: Data) -> [String]? {
-        if let stores = parseJSON(data) { return stores }
-        if let text = String(data: data, encoding: .utf8) {
-            return parseSelector(text)
-        }
-        return nil
-    }
-
-    public static func missingStoreMessage(_ store: String) -> String {
-        "This PWR login can't see store \(store)"
-    }
-
-    private static func parseJSON(_ data: Data) -> [String]? {
-        guard let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        let payload: Any
-        if let root = object as? [String: Any], let inner = root["d"] {
-            if let text = inner as? String, let decoded = text.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: decoded) {
-                payload = json
-            } else {
-                payload = inner
-            }
-        } else {
-            payload = object
-        }
-        let rows: [Any]
-        if let array = payload as? [Any] {
-            rows = array
-        } else if let dict = payload as? [String: Any] {
-            rows = (dict["stores"] as? [Any])
-                ?? (dict["Scopes"] as? [Any])
-                ?? (dict["options"] as? [Any])
-                ?? []
-            if rows.isEmpty { return nil }
-        } else {
+        guard let outer = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let innerText = outer["d"] as? String,
+              let innerData = innerText.data(using: .utf8),
+              let inner = try? JSONSerialization.jsonObject(with: innerData) as? [String: Any],
+              let rows = inner["Data"] as? [[String: Any]]
+        else {
             return nil
         }
         var stores: [String] = []
         for row in rows {
-            if let text = row as? String, let store = storeNumber(from: text) {
-                stores.append(store)
-            } else if let dict = row as? [String: Any] {
-                let candidates = ["ScopeCode", "scopeCode", "Store", "store", "Name", "name", "Value", "value"]
-                for key in candidates {
-                    if let text = dict[key] as? String, let store = storeNumber(from: text) {
-                        stores.append(store)
-                        break
-                    }
-                }
+            guard let unique = row["UNIQUEID"] as? String,
+                  unique.hasPrefix("sr_"),
+                  unique.dropFirst(3).allSatisfy(\.isNumber),
+                  (3...6).contains(unique.dropFirst(3).count)
+            else {
+                return nil
             }
+            stores.append(String(unique.dropFirst(3)))
         }
-        return uniqued(stores)
+        return uniqued(stores).sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }
     }
 
-    private static func parseSelector(_ html: String) -> [String]? {
-        guard html.localizedCaseInsensitiveContains("scope-selection") || html.localizedCaseInsensitiveContains("<option") else {
-            return nil
-        }
-        let pattern = #"<option\b[^>]*>(.*?)</option>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
-            return nil
-        }
-        let range = NSRange(html.startIndex..<html.endIndex, in: html)
-        var stores: [String] = []
-        for match in regex.matches(in: html, options: [], range: range) {
-            guard let inner = Range(match.range(at: 1), in: html) else { continue }
-            let label = String(html[inner]).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-            if let store = storeNumber(from: label) {
-                stores.append(store)
-            }
-        }
-        return uniqued(stores)
+    public static func allows(_ store: String, in stores: [String]?) -> Bool {
+        guard let stores, !stores.isEmpty else { return false }
+        return stores.contains(store)
     }
 
-    private static func storeNumber(from raw: String) -> String? {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.range(of: #"^\d{3,6}$"#, options: .regularExpression) != nil {
-            return text
-        }
-        if let match = text.range(of: #"sr_(\d{3,6})"#, options: .regularExpression) {
-            return String(text[match]).replacingOccurrences(of: "sr_", with: "")
-        }
-        if let match = text.range(of: #"Store-(\d{3,6})"#, options: [.regularExpression, .caseInsensitive]) {
-            let value = String(text[match])
-            return value.split(separator: "-").last.map(String.init)
-        }
-        return nil
+    public static func missingStoreMessage(_ store: String) -> String {
+        "This PWR login can't see store \(store)"
     }
 
     private static func uniqued(_ stores: [String]) -> [String] {
@@ -571,15 +517,18 @@ public actor PWRNativeSession {
         if latched { return (.latched, nil) }
         guard signedIn else { return (.loggedOut, nil) }
         guard !accessibleStores.isEmpty else { return (.storeListUnavailable, nil) }
-        guard accessibleStores.contains(expectedStore) else {
+        guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else {
             return (.storeNotVisible(expectedStore), nil)
         }
         let first = await readSalesOnce(expectedStore: expectedStore, generation: started)
         if first.0 == .loggedOut {
             let relogin = await silentReloginOnce()
             if relogin != .ok { return (relogin, nil) }
-            return await readSalesOnce(expectedStore: expectedStore, generation: started)
+            let again = await readSalesOnce(expectedStore: expectedStore, generation: started)
+            if again.0 == .ok { idleReloginCount = 0 }
+            return again
         }
+        if first.0 == .ok { idleReloginCount = 0 }
         if case .unreadable = first.0 {
             return first
         }
@@ -593,14 +542,12 @@ public actor PWRNativeSession {
         return first
     }
 
-    public func signOut() async {
+    public func signOut(onStillWaiting: (@Sendable () async -> Void)? = nil) async {
         generation += 1
         lastSales = nil
         accessibleStores = []
         signedIn = false
-        await queue.signOut {
-            // The in-flight URLSession call is given the 2 s cap by the queue.
-        }
+        await queue.signOut(onStillWaiting: onStillWaiting)
         session.invalidateAndCancel()
         session = Self.makeSession()
         lastPageHTML = ""
@@ -618,7 +565,8 @@ public actor PWRNativeSession {
 
     public func scopedRequestCount() -> Int {
         requests.filter { request in
-            request.url.contains("sr_") || request.url.contains("scopeCode=")
+            request.url.contains("sr_") && !request.url.contains("sr_selectmany")
+                || request.url.contains("scopeCode=sr_")
         }.count
     }
 
@@ -634,8 +582,8 @@ public actor PWRNativeSession {
 
     private func loadAccessibleStores() async -> PWRSessionStatus {
         do {
-            let response = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetScopeOptionsJSON")
-            guard let stores = PWRStoreAccess.parse(response.data), !stores.isEmpty else {
+            let response = try await get(path: PWRStoreAccess.selectorPath)
+            guard let stores = PWRStoreAccess.parse(response.data), PWRStoreAccess.allows(stores.first ?? "", in: stores) else {
                 accessibleStores = []
                 return .storeListUnavailable
             }
@@ -687,6 +635,7 @@ public actor PWRNativeSession {
                 overrides: overrides
             ) {
                 lastSales = values
+                idleReloginCount = 0
                 return (.ok, values)
             }
             if let shown = PWRSalesGrid.firstAllowedStore(from: grid.body, allowedStores: accessibleStores, overrides: overrides) {
@@ -780,7 +729,7 @@ public actor PWRNativeSession {
         if latched { return .latched }
         guard signedIn else { return .loggedOut }
         guard !accessibleStores.isEmpty else { return .storeListUnavailable }
-        guard accessibleStores.contains(expectedStore) else {
+        guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else {
             return .storeNotVisible(expectedStore)
         }
         do {

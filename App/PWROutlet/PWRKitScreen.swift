@@ -9,7 +9,7 @@ struct PWRKitScreen: View {
             Section("Session") {
                 Text(model.pwrUserLabel)
                 Text("Sign-in: \(model.signInState)")
-                Text(model.effectiveStoreNumber.map { "Store \($0)" } ?? "No store yet")
+                Text(model.pickedStore.map { "Store \($0)" } ?? "Pick a store first")
                 if model.accessibleStores.isEmpty {
                     Text("No store list yet.")
                 } else {
@@ -25,7 +25,7 @@ struct PWRKitScreen: View {
             Section("Reader") {
                 Button("Show what the reader sees") { model.showReaderSees() }
                 Button("Reload Sales") { model.readPWR() }
-                    .disabled(model.readingPWR)
+                    .disabled(!model.canReadSales)
                 ForEach(model.readerSeesLines, id: \.self) { line in
                     Text(line).font(.caption)
                 }
