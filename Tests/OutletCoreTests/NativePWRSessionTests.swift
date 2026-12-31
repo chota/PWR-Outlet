@@ -84,10 +84,33 @@ final class NativePWRSessionTests: XCTestCase {
         XCTAssertEqual(read.0, .ok)
         XCTAssertEqual(read.1?.store, "2801")
         XCTAssertEqual(read.1?.royalty, "$1,204.50")
+        XCTAssertEqual(read.1?.orders, "52")
+        XCTAssertEqual(read.1?.futureCount, "4")
+        XCTAssertEqual(read.1?.otdLast30, "6.2")
+        XCTAssertEqual(read.1?.loadLast30, "3.1")
+        XCTAssertEqual(read.1?.eadt, "21.4")
+        XCTAssertEqual(read.1?.extremeDeliveries, "2")
+        XCTAssertEqual(read.1?.avgLoad, "4.3")
+        XCTAssertEqual(read.1?.asOfEastern, "3:49PM")
         let scoped = server.requests.filter { $0.url.contains("sr_") || $0.url.contains("scopeCode=") || $0.body.contains("sr_2801") }
         XCTAssertFalse(scoped.isEmpty)
         XCTAssertTrue(scoped.allSatisfy { $0.url.contains("sr_2801") || $0.body.contains("sr_2801") })
         XCTAssertFalse(server.requests.contains(where: { $0.url.contains("sr_2727") || $0.body.contains("sr_2727") }))
+    }
+
+    func testStoreMismatchRetriesOnceThenReports() async throws {
+        let server = try FakePWRServer()
+        server.gridStoreOnly = "2727"
+        defer { server.stop() }
+        let session = await makeSession(server)
+        let signed = await session.signIn(Self.login)
+        XCTAssertEqual(signed, .ok)
+        let read = await session.readSales(expectedStore: "2801")
+        XCTAssertEqual(read.0, .unreadable("PWR shows store 2727, expected 2801"))
+        let gridPosts = server.requests.filter {
+            $0.method == "POST" && $0.path == "/PWR/MobileJS/MobileKeys.aspx"
+        }.count
+        XCTAssertEqual(gridPosts, 2, "a store mismatch should be retried once")
     }
 
     func testStoreInAccessListProceeds() async throws {
@@ -212,6 +235,30 @@ enum FakePWRPages {
     <div id="report-content"></div>
     </body></html>
     """
+
+    static func salesGrid(onlyStore: String) -> String {
+        """
+        <table>
+        <tr>
+          <td class="dxgvHeader">Store</td>
+          <td class="dxgvHeader">Today's Royalty Sales</td>
+          <td class="dxgvHeader">Today's Ord Cnt</td>
+          <td class="dxgvHeader">Today's Future Timed Order Ct</td>
+          <td class="dxgvHeader">OTD Last 30</td>
+          <td class="dxgvHeader">Load Last 30</td>
+          <td class="dxgvHeader">eADT</td>
+          <td class="dxgvHeader"># Extreme Deliveries</td>
+          <td class="dxgvHeader">Avg Load</td>
+          <td class="dxgvHeader">As Of (Eastern Time)</td>
+        </tr>
+        <tr class="dxgvDataRow">
+          <td class="dxgv">\(onlyStore)</td><td class="dxgv">$9.00</td><td class="dxgv">1</td><td class="dxgv">0</td>
+          <td class="dxgv">1.0</td><td class="dxgv">1.0</td><td class="dxgv">10.0</td><td class="dxgv">0</td>
+          <td class="dxgv">1.0</td><td class="dxgv">3:00PM</td>
+        </tr>
+        </table>
+        """
+    }
 
     static let salesGrid = """
     <input type="hidden" name="__VIEWSTATE" value="shell-view" />

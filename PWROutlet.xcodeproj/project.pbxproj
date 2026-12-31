@@ -29,7 +29,6 @@
 		D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99456168534750D9D1F1955 /* ToolsScreen.swift */; };
 		7C97CBF4AE6FFD70341797C7 /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 		3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */; };
-		7D6F5D700BFE6BC8CD5170B5 /* KeyboardDismissSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA68F94820B4BAB4C74043E2 /* KeyboardDismissSimulatorTests.swift */; };
 		EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */; };
 		2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */; };
 		DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */ = {isa = PBXBuildFile; fileRef = C2D2B221F537393B7E084861 /* pwr-login.html */; };
@@ -37,11 +36,13 @@
 		36904C391202AFEF519CFF80 /* pwr-sales-9002.html in Resources */ = {isa = PBXBuildFile; fileRef = B16A52835D6F05F762315941 /* pwr-sales-9002.html */; };
 		E430798F8FB6258962A4D99C /* pwr-sales-renamed.html in Resources */ = {isa = PBXBuildFile; fileRef = 4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */; };
 		B9C93F114CAD108C46DCE66E /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
+		CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		3103DF99C2D76A89734CF155 /* PWROutlet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PWROutlet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		10B51B51B66A039075975F78 /* PWROutletAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		69FE9C4FD4628D5B29B592B7 /* PWROutletUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		14D76FCB1E1AE3B5A594FDCF /* BuildStamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BuildStamp.swift"; path = "App/PWROutlet/BuildStamp.swift"; sourceTree = SOURCE_ROOT; };
 		AB750A5B1F21D55A76D8DE79 /* DeviceLocationClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DeviceLocationClient.swift"; path = "App/PWROutlet/DeviceLocationClient.swift"; sourceTree = SOURCE_ROOT; };
 		F4A045B49C6E1B0AEDD3566F /* DeviceNetworkInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DeviceNetworkInfo.swift"; path = "App/PWROutlet/DeviceNetworkInfo.swift"; sourceTree = SOURCE_ROOT; };
@@ -64,13 +65,13 @@
 		D99456168534750D9D1F1955 /* ToolsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ToolsScreen.swift"; path = "App/PWROutlet/ToolsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		98817DE51F0835E77169375A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "App/PWROutlet/Info.plist"; sourceTree = SOURCE_ROOT; };
 		02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldToolkitSimulatorTests.swift"; path = "Tests/PWROutletAppTests/FieldToolkitSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
-		EA68F94820B4BAB4C74043E2 /* KeyboardDismissSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismissSimulatorTests.swift"; path = "Tests/PWROutletAppTests/KeyboardDismissSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainSimulatorTests.swift"; path = "Tests/PWROutletAppTests/KeychainSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWRReaderSimulatorTests.swift"; path = "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		C2D2B221F537393B7E084861 /* pwr-login.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-login.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-login.html"; sourceTree = SOURCE_ROOT; };
 		412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9001.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html"; sourceTree = SOURCE_ROOT; };
 		B16A52835D6F05F762315941 /* pwr-sales-9002.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9002.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html"; sourceTree = SOURCE_ROOT; };
 		4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-renamed.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-renamed.html"; sourceTree = SOURCE_ROOT; };
+		961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismissUITests.swift"; path = "Tests/PWROutletUITests/KeyboardDismissUITests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +91,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D29D5F2D6450EA3210A741BE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -106,6 +114,7 @@
 			children = (
 				3103DF99C2D76A89734CF155 /* PWROutlet.app */,
 				10B51B51B66A039075975F78 /* PWROutletAppTests.xctest */,
+				69FE9C4FD4628D5B29B592B7 /* PWROutletUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -135,13 +144,13 @@
 				D99456168534750D9D1F1955 /* ToolsScreen.swift */,
 				98817DE51F0835E77169375A /* Info.plist */,
 				02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */,
-				EA68F94820B4BAB4C74043E2 /* KeyboardDismissSimulatorTests.swift */,
 				4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */,
 				5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */,
 				C2D2B221F537393B7E084861 /* pwr-login.html */,
 				412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */,
 				B16A52835D6F05F762315941 /* pwr-sales-9002.html */,
 				4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */,
+				961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */,
 			);
 			name = App;
 			sourceTree = "<group>";
@@ -190,10 +199,34 @@
 			productReference = 10B51B51B66A039075975F78 /* PWROutletAppTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		B466F21DAB40F6583CEC0D8E /* PWROutletUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D48976040DDD59C3BF413176 /* Build configuration list for PBXNativeTarget "PWROutletUITests" */;
+			buildPhases = (
+				B2529D6B3C2AB25D2EB61979 /* Sources */,
+				D29D5F2D6450EA3210A741BE /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6885166DDB94BF1EE268FB36 /* PBXTargetDependency */,
+			);
+			name = PWROutletUITests;
+			productName = PWROutletUITests;
+			productReference = 69FE9C4FD4628D5B29B592B7 /* PWROutletUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXContainerItemProxy section */
 		783602A2557EA89191822F3B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8B5C9212F5748F8C0EC3EE91 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 76B082B4F3C743E4FD3513FD;
+			remoteInfo = PWROutlet;
+		};
+		94506F2722025E03E2D14BF4 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 8B5C9212F5748F8C0EC3EE91 /* Project object */;
 			proxyType = 1;
@@ -207,6 +240,11 @@
 			isa = PBXTargetDependency;
 			target = 76B082B4F3C743E4FD3513FD /* PWROutlet */;
 			targetProxy = 783602A2557EA89191822F3B /* PBXContainerItemProxy */;
+		};
+		6885166DDB94BF1EE268FB36 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 76B082B4F3C743E4FD3513FD /* PWROutlet */;
+			targetProxy = 94506F2722025E03E2D14BF4 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -236,6 +274,7 @@
 			targets = (
 				76B082B4F3C743E4FD3513FD /* PWROutlet */,
 				D2DF9005D587D023A8B39764 /* PWROutletAppTests */,
+				B466F21DAB40F6583CEC0D8E /* PWROutletUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -294,9 +333,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */,
-				7D6F5D700BFE6BC8CD5170B5 /* KeyboardDismissSimulatorTests.swift in Sources */,
 				EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */,
 				2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2529D6B3C2AB25D2EB61979 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -409,6 +455,40 @@
 			};
 			name = Release;
 		};
+		8CC207A99339D8FB9432CF23 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.pizzapal.pwroutlet.uitests;
+				PRODUCT_NAME = PWROutletUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PWROutlet;
+				ONLY_ACTIVE_ARCH = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Debug;
+		};
+		2916F0761608AF301A126372 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.pizzapal.pwroutlet.uitests;
+				PRODUCT_NAME = PWROutletUITests;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PWROutlet;
+				ONLY_ACTIVE_ARCH = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -435,6 +515,15 @@
 			buildConfigurations = (
 				AAC481A5D9FF5736BACF4060 /* Debug */,
 				1C8D1750B636EF2A6AE91BF6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D48976040DDD59C3BF413176 /* Build configuration list for PBXNativeTarget "PWROutletUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8CC207A99339D8FB9432CF23 /* Debug */,
+				2916F0761608AF301A126372 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

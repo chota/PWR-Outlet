@@ -26,6 +26,10 @@ TEST_RESOURCES = sorted(
     str(path.relative_to(ROOT))
     for path in (ROOT / "Tests/PWROutletAppTests/Fixtures").glob("*.html")
 )
+UI_TEST_SOURCES = sorted(
+    str(path.relative_to(ROOT))
+    for path in (ROOT / "Tests/PWROutletUITests").glob("*.swift")
+)
 
 
 def uid(name: str) -> str:
@@ -33,9 +37,11 @@ def uid(name: str) -> str:
 
 
 def main() -> None:
-    for path in APP_SOURCES + APP_RESOURCES + TEST_SOURCES + TEST_RESOURCES + ["App/PWROutlet/Info.plist", "Package.swift"]:
+    for path in APP_SOURCES + APP_RESOURCES + TEST_SOURCES + TEST_RESOURCES + UI_TEST_SOURCES + ["App/PWROutlet/Info.plist", "Package.swift"]:
         if not (ROOT / path).is_file():
             raise SystemExit(f"missing {path}")
+    if not UI_TEST_SOURCES:
+        raise SystemExit("missing Tests/PWROutletUITests/*.swift")
 
     file_refs: dict[str, tuple[str, str]] = {}
     build_files: dict[str, str] = {}
@@ -53,6 +59,8 @@ def main() -> None:
         add_file(path, "sourcecode.swift")
     for path in TEST_RESOURCES:
         add_file(path, "text.html")
+    for path in UI_TEST_SOURCES:
+        add_file(path, "sourcecode.swift")
 
     target_id = uid("target:PWROutlet")
     project_id = uid("project:PWROutlet")
@@ -83,6 +91,15 @@ def main() -> None:
     test_package_build = uid("package:build:tests:OutletCore")
     test_dependency = uid("dependency:tests:app")
     test_container = uid("container:tests:app")
+    ui_target_id = uid("target:PWROutletUITests")
+    ui_sources_phase = uid("phase:ui-test-sources")
+    ui_frameworks_phase = uid("phase:ui-test-frameworks")
+    ui_config_list = uid("cfglist:ui-tests")
+    ui_debug = uid("cfg:ui-tests:debug")
+    ui_release = uid("cfg:ui-tests:release")
+    ui_product_ref = uid("product:PWROutletUITests.xctest")
+    ui_dependency = uid("dependency:ui-tests:app")
+    ui_container = uid("container:ui-tests:app")
 
     lines: list[str] = []
     lines.append("// !$*UTF8*$!")
@@ -120,6 +137,11 @@ def main() -> None:
     lines.append(
         f"		{test_package_build} /* {PACKAGE_PRODUCT} in Frameworks */ = {{isa = PBXBuildFile; productRef = {package_product} /* {PACKAGE_PRODUCT} */; }};"
     )
+    for path in UI_TEST_SOURCES:
+        ref_id, _ = file_refs[path]
+        lines.append(
+            f"		{build_files[path]} /* {Path(path).name} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {Path(path).name} */; }};"
+        )
     lines.append("/* End PBXBuildFile section */")
     lines.append("")
     lines.append("/* Begin PBXFileReference section */")
@@ -128,6 +150,9 @@ def main() -> None:
     )
     lines.append(
         f"		{test_product_ref} /* PWROutletAppTests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};"
+    )
+    lines.append(
+        f"		{ui_product_ref} /* PWROutletUITests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};"
     )
     for path, (ref_id, kind) in file_refs.items():
         lines.append(
@@ -152,6 +177,13 @@ def main() -> None:
     lines.append("			);")
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
     lines.append("		};")
+    lines.append(f"		{ui_frameworks_phase} /* Frameworks */ = {{")
+    lines.append("			isa = PBXFrameworksBuildPhase;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("		};")
     lines.append("/* End PBXFrameworksBuildPhase section */")
     lines.append("")
     lines.append("/* Begin PBXGroup section */")
@@ -168,6 +200,7 @@ def main() -> None:
     lines.append("			children = (")
     lines.append(f"				{product_ref} /* PWROutlet.app */,")
     lines.append(f"				{test_product_ref} /* PWROutletAppTests.xctest */,")
+    lines.append(f"				{ui_product_ref} /* PWROutletUITests.xctest */,")
     lines.append("			);")
     lines.append("			name = Products;")
     lines.append("			sourceTree = \"<group>\";")
@@ -225,10 +258,34 @@ def main() -> None:
     lines.append(f"			productReference = {test_product_ref} /* PWROutletAppTests.xctest */;")
     lines.append("			productType = \"com.apple.product-type.bundle.unit-test\";")
     lines.append("		};")
+    lines.append(f"		{ui_target_id} /* PWROutletUITests */ = {{")
+    lines.append("			isa = PBXNativeTarget;")
+    lines.append(f"			buildConfigurationList = {ui_config_list} /* Build configuration list for PBXNativeTarget \"PWROutletUITests\" */;")
+    lines.append("			buildPhases = (")
+    lines.append(f"				{ui_sources_phase} /* Sources */,")
+    lines.append(f"				{ui_frameworks_phase} /* Frameworks */,")
+    lines.append("			);")
+    lines.append("			buildRules = (")
+    lines.append("			);")
+    lines.append("			dependencies = (")
+    lines.append(f"				{ui_dependency} /* PBXTargetDependency */,")
+    lines.append("			);")
+    lines.append("			name = PWROutletUITests;")
+    lines.append("			productName = PWROutletUITests;")
+    lines.append(f"			productReference = {ui_product_ref} /* PWROutletUITests.xctest */;")
+    lines.append("			productType = \"com.apple.product-type.bundle.ui-testing\";")
+    lines.append("		};")
     lines.append("/* End PBXNativeTarget section */")
     lines.append("")
     lines.append("/* Begin PBXContainerItemProxy section */")
     lines.append(f"		{test_container} /* PBXContainerItemProxy */ = {{")
+    lines.append("			isa = PBXContainerItemProxy;")
+    lines.append(f"			containerPortal = {project_id} /* Project object */;")
+    lines.append("			proxyType = 1;")
+    lines.append(f"			remoteGlobalIDString = {target_id};")
+    lines.append("			remoteInfo = PWROutlet;")
+    lines.append("		};")
+    lines.append(f"		{ui_container} /* PBXContainerItemProxy */ = {{")
     lines.append("			isa = PBXContainerItemProxy;")
     lines.append(f"			containerPortal = {project_id} /* Project object */;")
     lines.append("			proxyType = 1;")
@@ -242,6 +299,11 @@ def main() -> None:
     lines.append("			isa = PBXTargetDependency;")
     lines.append(f"			target = {target_id} /* PWROutlet */;")
     lines.append(f"			targetProxy = {test_container} /* PBXContainerItemProxy */;")
+    lines.append("		};")
+    lines.append(f"		{ui_dependency} /* PBXTargetDependency */ = {{")
+    lines.append("			isa = PBXTargetDependency;")
+    lines.append(f"			target = {target_id} /* PWROutlet */;")
+    lines.append(f"			targetProxy = {ui_container} /* PBXContainerItemProxy */;")
     lines.append("		};")
     lines.append("/* End PBXTargetDependency section */")
     lines.append("")
@@ -271,6 +333,7 @@ def main() -> None:
     lines.append("			targets = (")
     lines.append(f"				{target_id} /* PWROutlet */,")
     lines.append(f"				{test_target_id} /* PWROutletAppTests */,")
+    lines.append(f"				{ui_target_id} /* PWROutletUITests */,")
     lines.append("			);")
     lines.append("		};")
     lines.append("/* End PBXProject section */")
@@ -311,6 +374,15 @@ def main() -> None:
     lines.append("			buildActionMask = 2147483647;")
     lines.append("			files = (")
     for path in TEST_SOURCES:
+        lines.append(f"				{build_files[path]} /* {Path(path).name} in Sources */,")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("		};")
+    lines.append(f"		{ui_sources_phase} /* Sources */ = {{")
+    lines.append("			isa = PBXSourcesBuildPhase;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    for path in UI_TEST_SOURCES:
         lines.append(f"				{build_files[path]} /* {Path(path).name} in Sources */,")
     lines.append("			);")
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
@@ -358,6 +430,25 @@ def main() -> None:
         lines.append(f"			name = {name};")
         lines.append("		};")
 
+    def ui_cfg(cfg_id: str, name: str) -> None:
+        lines.append(f"		{cfg_id} /* {name} */ = {{")
+        lines.append("			isa = XCBuildConfiguration;")
+        lines.append("			buildSettings = {")
+        lines.append("				CODE_SIGN_STYLE = Automatic;")
+        lines.append("				GENERATE_INFOPLIST_FILE = YES;")
+        lines.append("				IPHONEOS_DEPLOYMENT_TARGET = 17.0;")
+        lines.append("				PRODUCT_BUNDLE_IDENTIFIER = app.pizzapal.pwroutlet.uitests;")
+        lines.append("				PRODUCT_NAME = PWROutletUITests;")
+        lines.append("				SWIFT_VERSION = 5.0;")
+        lines.append("				TARGETED_DEVICE_FAMILY = 1;")
+        lines.append("				TEST_TARGET_NAME = PWROutlet;")
+        lines.append("				ONLY_ACTIVE_ARCH = YES;" if name == "Debug" else "				ONLY_ACTIVE_ARCH = NO;")
+        lines.append("				SUPPORTED_PLATFORMS = \"iphoneos iphonesimulator\";")
+        lines.append("				SUPPORTS_MACCATALYST = NO;")
+        lines.append("			};")
+        lines.append(f"			name = {name};")
+        lines.append("		};")
+
     def test_cfg(cfg_id: str, name: str) -> None:
         lines.append(f"		{cfg_id} /* {name} */ = {{")
         lines.append("			isa = XCBuildConfiguration;")
@@ -384,6 +475,8 @@ def main() -> None:
     target_cfg(release_tgt, "Release")
     test_cfg(test_debug, "Debug")
     test_cfg(test_release, "Release")
+    ui_cfg(ui_debug, "Debug")
+    ui_cfg(ui_release, "Release")
     lines.append("/* End XCBuildConfiguration section */")
     lines.append("")
     lines.append("/* Begin XCConfigurationList section */")
@@ -410,6 +503,15 @@ def main() -> None:
     lines.append("			buildConfigurations = (")
     lines.append(f"				{test_debug} /* Debug */,")
     lines.append(f"				{test_release} /* Release */,")
+    lines.append("			);")
+    lines.append("			defaultConfigurationIsVisible = 0;")
+    lines.append("			defaultConfigurationName = Release;")
+    lines.append("		};")
+    lines.append(f"		{ui_config_list} /* Build configuration list for PBXNativeTarget \"PWROutletUITests\" */ = {{")
+    lines.append("			isa = XCConfigurationList;")
+    lines.append("			buildConfigurations = (")
+    lines.append(f"				{ui_debug} /* Debug */,")
+    lines.append(f"				{ui_release} /* Release */,")
     lines.append("			);")
     lines.append("			defaultConfigurationIsVisible = 0;")
     lines.append("			defaultConfigurationName = Release;")
@@ -477,6 +579,16 @@ def main() -> None:
                BlueprintIdentifier = "{test_target_id}"
                BuildableName = "PWROutletAppTests.xctest"
                BlueprintName = "PWROutletAppTests"
+               ReferencedContainer = "container:PWROutlet.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{ui_target_id}"
+               BuildableName = "PWROutletUITests.xctest"
+               BlueprintName = "PWROutletUITests"
                ReferencedContainer = "container:PWROutlet.xcodeproj">
             </BuildableReference>
          </TestableReference>

@@ -37,6 +37,7 @@ Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Auto
 - `Sources/CStbTrueType` — vendored TrueType rasterizer
 - `App/PWROutlet` — SwiftUI field-test screens
 - `Tests/OutletCoreTests` — Linux `swift test` checks
-- `Tests/PWROutletAppTests` — Simulator XCTest for keypad Done dismissal, Keychain storage, and no visible web view
+- `Tests/PWROutletAppTests` — Simulator XCTest for Keychain storage, Read Sales disable, and no visible web view
+- `Tests/PWROutletUITests` — Simulator UI test that taps a number-pad field, Done, and a tab
 - `docs/build-notes/L-080-1.md` — slice 1 build note
 - `docs/build-notes/L-080-T1.md` — field-test build note

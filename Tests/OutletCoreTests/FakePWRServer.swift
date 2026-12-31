@@ -17,6 +17,7 @@ final class FakePWRServer: @unchecked Sendable {
     var conflictOnRead = false
     var loggedOutOnce = false
     var storeListJSON = #"{"d":"[{\"ScopeCode\":\"sr_2801\",\"Name\":\"Store-2801\"},{\"ScopeCode\":\"sr_2727\",\"Name\":\"Store-2727\"},{\"ScopeCode\":\"area_1\",\"Name\":\"Area\"}]"}"#
+    var gridStoreOnly: String?
 
     private var serverFD: Int32 = -1
     private let lock = NSLock()
@@ -129,6 +130,9 @@ final class FakePWRServer: @unchecked Sendable {
         }
         if method == "POST", path == "/PWR/MobileJS/MobileKeys.aspx" {
             if conflictOnRead { return html(FakePWRPages.conflict) }
+            if let only = gridStoreOnly {
+                return text(FakePWRPages.salesGrid(onlyStore: only), type: "text/plain")
+            }
             return text(FakePWRPages.salesGrid, type: "text/plain")
         }
         if method == "POST", path.hasSuffix("/LogoutUser") {

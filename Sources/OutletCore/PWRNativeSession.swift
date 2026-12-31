@@ -365,6 +365,23 @@ public enum PWRReportJSON {
 }
 
 public enum PWRSalesGrid {
+    public static func firstAllowedStore(
+        from html: String,
+        allowedStores: [String],
+        overrides: SelectorOverrideStore = SelectorOverrideStore()
+    ) -> String? {
+        let headers = headerCells(html, overrides: overrides)
+        let storeIndex = headers.firstIndex(of: "Store") ?? 0
+        let allowed = Set(allowedStores)
+        for row in dataRows(html, overrides: overrides) where storeIndex < row.count {
+            let store = row[storeIndex]
+            if allowed.isEmpty || allowed.contains(store) {
+                return store
+            }
+        }
+        return nil
+    }
+
     public static func values(
         from html: String,
         expectedStore: String,
@@ -663,16 +680,19 @@ public actor PWRNativeSession {
             }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
-            guard let values = PWRSalesGrid.values(
+            if let values = PWRSalesGrid.values(
                 from: grid.body,
                 expectedStore: expectedStore,
                 allowedStores: accessibleStores,
                 overrides: overrides
-            ) else {
-                return (.unreadable("Sales values missing"), nil)
+            ) {
+                lastSales = values
+                return (.ok, values)
             }
-            lastSales = values
-            return (.ok, values)
+            if let shown = PWRSalesGrid.firstAllowedStore(from: grid.body, allowedStores: accessibleStores, overrides: overrides) {
+                return (.ok, PWRSalesValues(store: shown))
+            }
+            return (.unreadable("Sales values missing"), nil)
         } catch let error as PWRSessionStatus {
             return (error, nil)
         } catch {

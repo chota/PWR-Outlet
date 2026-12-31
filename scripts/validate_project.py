@@ -167,8 +167,8 @@ def main() -> None:
 
     targets = [(key, obj) for key, obj in objects.items() if obj.get("isa") == "PBXNativeTarget"]
     names = sorted(obj.get("name") for _, obj in targets)
-    if names != ["PWROutlet", "PWROutletAppTests"]:
-        fail(f"expected targets PWROutlet and PWROutletAppTests, got {names}")
+    if names != ["PWROutlet", "PWROutletAppTests", "PWROutletUITests"]:
+        fail(f"expected targets PWROutlet, PWROutletAppTests, and PWROutletUITests, got {names}")
     target_id, target = next((key, obj) for key, obj in targets if obj.get("name") == "PWROutlet")
     product_dep_ids = {key for key, _ in products}
     deps = target.get("packageProductDependencies") or []
@@ -231,6 +231,8 @@ def main() -> None:
         fail("shared scheme does not reference the PWROutlet target")
     if "PWROutletAppTests.xctest" not in scheme_text:
         fail("shared scheme does not include the Simulator XCTest target")
+    if "PWROutletUITests.xctest" not in scheme_text:
+        fail("shared scheme does not include the UI test target")
 
     resources = ROOT / "Sources/OutletCore/Resources"
     for name in ("DejaVuSans-Bold.ttf", "NotoEmoji-Regular.ttf"):
