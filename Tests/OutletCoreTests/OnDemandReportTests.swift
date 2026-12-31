@@ -734,6 +734,55 @@ final class OnDemandReportTests: XCTestCase {
         }
     }
 
+    func testCallbackEnvelopeParsesEscapedGridWithLeadingCell() {
+        for storeCell in ["2801 - Sample Town", "<a href=\"#\">2801</a>"] {
+            let html = liveShapeGrid(storeCell: storeCell, includeClub: true)
+            let envelope = callbackEnvelope(html)
+            let row = KeysReportParse.summaryRow(from: envelope, expectedStore: "2801")
+            XCTAssertEqual(row?.extPct, "20.0", storeCell)
+            XCTAssertEqual(row?.avgLoad, "7.5", storeCell)
+            XCTAssertEqual(row?.avgWait, "3.0", storeCell)
+            XCTAssertEqual(row?.clubTime, "10.5", storeCell)
+            XCTAssertEqual(row?.singlesPct, "62.0", storeCell)
+        }
+    }
+
+    func testMissingMetricHeaderLeavesThatMetricUnread() {
+        let html = liveShapeGrid(storeCell: "2801", includeClub: false)
+        let row = KeysReportParse.summaryRow(from: html, expectedStore: "2801")
+        XCTAssertEqual(row?.extPct, "20.0")
+        XCTAssertNil(row?.clubTime)
+        let report = P4ClubTimeReport.build(
+            store: "2801",
+            latest: ReportCalendar.parseISODate("2026-12-28")!,
+            days: ["2026-12-28": row]
+        )
+        XCTAssertEqual(report.lastWeek[0].cells[3], .unreadable)
+    }
+
+    func testLatestDayWithNoStoreRowIsNotInYet() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            let decoded = request.removingPercentEncoding ?? request
+            if decoded.contains("BusLatest") {
+                return "<script>cpDPZ_PWR_GRID_LASTPARAMS='BusLatest|1/5/2027:1/5/2027'</script><table id=\"ASPxGridViewMainReport\"><tr class=\"dxgvDataRow\"><td class=\"dxgv\">No data</td></tr></table>"
+            }
+            let range = KeysFixturePages.callbackRange(from: request) ?? "12/28/2026"
+            return KeysFixturePages.keysSummary(store: "2801", range: range)
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        XCTAssertTrue(report.failedDays.isEmpty)
+        XCTAssertEqual(report.thisWeek[1].cells, Array(repeating: .notInYet, count: 5))
+        XCTAssertEqual(ReportCalendar.isoDate(report.latest), "2027-01-04")
+    }
+
     func testPrintPathEncodesPreviewBitmap() throws {
         let report = P4ClubTimeReport.build(store: "2801", latest: ReportCalendar.parseISODate("2027-01-08")!, days: [:])
         let receipt = try P4ClubTimeRenderer.render(report, widthDots: 512)
@@ -750,6 +799,47 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertEqual(prepared.receipt.pixels, receipt.pixels)
         XCTAssertFalse(prepared.encoded.isEmpty)
         XCTAssertEqual(prepared.encoded, ESCPOSEncoder.encode(receipt: receipt, cut: true, bandHeight: printer.bandHeight))
+    }
+
+    private func liveShapeGrid(storeCell: String, includeClub: Bool) -> String {
+        let clubHeader = includeClub
+            ? "<td class=\"dxgvHeader\"><span>Club<br>&nbsp;Time</span></td>"
+            : ""
+        let clubCell = includeClub ? "<td class=\"dxgv\">10.5</td>" : ""
+        return """
+        <script>cpDPZ_PWR_GRID_LASTPARAMS='BusCustom|12/28/2026:12/28/2026'</script>
+        <table>
+        <tr>
+          <td class="dxgvHeader"><span>Store</span></td>
+          <td class="dxgvHeader"><span>% of Est<br>&nbsp;Extreme Deliveries</span></td>
+          <td class="dxgvHeader"><span>Avg Order Load Time</span></td>
+          <td class="dxgvHeader"><span>Avg Wait Time</span></td>
+          \(clubHeader)
+          <td class="dxgvHeader"><span>% of Orders in Singles</span></td>
+        </tr>
+        </table>
+        <table id="ASPxGridViewMainReport">
+        <tr class="dxgvDataRow">
+          <td class="dxgv"></td>
+          <td class="dxgv">\(storeCell)</td>
+          <td class="dxgv">20.0</td>
+          <td class="dxgv">7.5</td>
+          <td class="dxgv">3.0</td>
+          \(clubCell)
+          <td class="dxgv">62.0</td>
+        </tr>
+        </table>
+        """
+    }
+
+    private func callbackEnvelope(_ html: String) -> String {
+        let escaped = html
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "/", with: "\\/")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return "/*DX*/({'id':0,'result':'\(escaped)'})"
     }
 
     private func storeGrid(storeCell: String, rowHTMLExtra: String = "") -> String {

@@ -113,8 +113,10 @@ public struct ReportGatherer: Sendable {
 
         var rows: [String: KeysSummaryRow?] = [:]
         var failedDays: [String] = []
+        var pendingEmpty: [(Date, String)] = []
         var firstFailure: String?
         var parsedDays = 0
+        var lastDataDay: Date?
         for (index, day) in days.enumerated() {
             if cancel.isCancelled { return .cancelled }
             if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
@@ -133,6 +135,10 @@ public struct ReportGatherer: Sendable {
             case .summary(let row):
                 rows[ReportCalendar.isoDate(day)] = row
                 parsedDays += 1
+                lastDataDay = day
+            case .notInYet:
+                rows[ReportCalendar.isoDate(day)] = nil
+                pendingEmpty.append((day, label))
             case .mismatch(let shown, let expected):
                 return .failed(PWRStoreMatch.mismatchMessage(shown: shown, expected: expected))
             case .storeNotVisible(let missing):
@@ -157,10 +163,18 @@ public struct ReportGatherer: Sendable {
                 step: "Read \(label) (\(index + 1) of \(days.count))"
             )
         }
+        for (day, label) in pendingEmpty {
+            if let lastDataDay, ReportCalendar.startOfDay(day) > ReportCalendar.startOfDay(lastDataDay) {
+                continue
+            }
+            failedDays.append("\(label): PWR returned no store row")
+            if firstFailure == nil { firstFailure = "\(label): PWR returned no store row" }
+        }
         if parsedDays == 0 {
             return .failed(firstFailure ?? "PWR returned no store row for Keys Summary")
         }
-        var report = P4ClubTimeReport.build(store: store, latest: latest, days: rows)
+        let reportLatest = lastDataDay ?? latest
+        var report = P4ClubTimeReport.build(store: store, latest: reportLatest, days: rows)
         report.failedDays = failedDays
         emit(progress, completed: planned, planned: planned, step: "Club Time Report is ready")
         return .clubTime(report)
@@ -210,6 +224,10 @@ public struct ReportGatherer: Sendable {
                 sections.append(nil)
                 sectionReasons.append(reason)
                 if firstFailure == nil { firstFailure = reason }
+            case .notInYet:
+                sections.append(nil)
+                sectionReasons.append("PWR returned no store row")
+                if firstFailure == nil { firstFailure = "PWR returned no store row" }
             case .loadAndGo:
                 sections.append(nil)
                 sectionReasons.append("PWR returned no store row")
@@ -271,6 +289,8 @@ public struct ReportGatherer: Sendable {
             return .failed("PWR is signed out.")
         case .failed(let reason), .unreadable(let reason):
             return .failed(reason)
+        case .notInYet:
+            return .failed("PWR returned no store row")
         case .loadAndGo:
             return .failed("PWR returned no store row for Keys Summary, day \(dayLabel)")
         }
@@ -296,7 +316,7 @@ public struct ReportGatherer: Sendable {
             return .failed("PWR is signed out.")
         case .failed(let reason):
             return .failed(reason)
-        case .unreadable, .summary:
+        case .unreadable, .summary, .notInYet:
             load = nil
         }
         emit(progress, completed: 3, planned: planned, step: "MBR Goals is ready")

@@ -149,7 +149,7 @@ public enum KeysReportParse {
     public static func summaryRow(from html: String, expectedStore: String) -> KeysSummaryRow? {
         let grid = DXGrid.parse(html)
         guard let match = matchedDataRow(grid, expectedStore: expectedStore) else { return nil }
-        let row = match.cells
+        let row = alignedCells(match.cells, headerCount: grid.headers.count)
         func cell(_ name: String) -> String? {
             guard let index = headerIndex(grid.headers, name), index < row.count else { return nil }
             let value = normalizeCell(row[index])
@@ -172,12 +172,12 @@ public enum KeysReportParse {
 
     public static func shownStore(from html: String) -> String? {
         let grid = DXGrid.parse(html)
-        guard let storeIndex = headerIndex(grid.headers, "Store") else { return nil }
         for (index, row) in grid.rows.enumerated() {
             let htmlRow = index < grid.rowHTML.count ? grid.rowHTML[index] : ""
             if isFooterLabel(row) { continue }
-            guard storeIndex < row.count else { continue }
-            if let number = storeNumber(in: row[storeIndex]) {
+            let cells = alignedCells(row, headerCount: grid.headers.count)
+            guard let storeCell = cells.first else { continue }
+            if let number = storeNumber(in: storeCell) {
                 return number
             }
             if htmlRow.contains("sr_") {
@@ -187,13 +187,181 @@ public enum KeysReportParse {
         return nil
     }
 
+    static func storeCellText(_ cells: [String], headers: [String]) -> String {
+        let aligned = alignedCells(cells, headerCount: headers.count)
+        if let storeIndex = headerIndex(headers, "Store"), storeIndex < aligned.count {
+            return aligned[storeIndex]
+        }
+        return aligned.first ?? ""
+    }
+
+    /// If a data row has more cells than headers, drop leading indicator or hidden cells until the counts match.
+    /// The Store cell is then the first remaining data cell. Header index N maps to that aligned cell N.
+    static func alignedCells(_ cells: [String], headerCount: Int) -> [String] {
+        guard headerCount > 0, cells.count > headerCount else { return cells }
+        return Array(cells.suffix(headerCount))
+    }
+
     static func normalizeCell(_ text: String) -> String {
-        text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        text.replacingOccurrences(of: #"<br\s*/?>"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ", options: .caseInsensitive)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// Unwrap a callback envelope and decode JS string escapes. Plain HTML is returned unchanged.
+    public static func decodedReply(_ reply: String) -> (html: String, unwrapped: Bool, decoded: Bool) {
+        var text = reply
+        var unwrapped = false
+        if let marker = text.range(of: "/*DX*/") {
+            text = String(text[marker.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.hasPrefix("("), text.hasSuffix(")") {
+                text = String(text.dropFirst().dropLast())
+            }
+            unwrapped = true
+            if let extracted = extractResultString(text) {
+                text = extracted
+            }
+        }
+        let decoded = decodeJSString(text)
+        return (decoded, unwrapped, decoded != text)
+    }
+
+    private static func extractResultString(_ text: String) -> String? {
+        for key in ["result", "html"] {
+            let pattern = "['\\\"]\(key)['\\\"]\\s*:\\s*(['\\\"])"
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            guard let match = regex.firstMatch(in: text, options: [], range: range),
+                  let quoteRange = Range(match.range(at: 1), in: text)
+            else { continue }
+            let quote = Character(String(text[quoteRange]))
+            var index = text.index(after: quoteRange.lowerBound)
+            var value = ""
+            var escaped = false
+            while index < text.endIndex {
+                let character = text[index]
+                if escaped {
+                    value.append("\\")
+                    value.append(character)
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == quote {
+                    return value
+                } else {
+                    value.append(character)
+                }
+                index = text.index(after: index)
+            }
+        }
+        return nil
+    }
+
+    static func decodeJSString(_ text: String) -> String {
+        var output = ""
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            guard character == "\\" else {
+                output.append(character)
+                index = text.index(after: index)
+                continue
+            }
+            let next = text.index(after: index)
+            guard next < text.endIndex else {
+                output.append(character)
+                break
+            }
+            let escaped = text[next]
+            switch escaped {
+            case "\"", "'", "\\", "/":
+                output.append(escaped)
+                index = text.index(after: next)
+            case "n":
+                output.append("\n")
+                index = text.index(after: next)
+            case "r":
+                output.append("\r")
+                index = text.index(after: next)
+            case "t":
+                output.append("\t")
+                index = text.index(after: next)
+            case "u":
+                let hexStart = text.index(after: next)
+                if let hexEnd = text.index(hexStart, offsetBy: 4, limitedBy: text.endIndex),
+                   let value = UInt32(text[hexStart..<hexEnd], radix: 16),
+                   let scalar = UnicodeScalar(value) {
+                    output.append(Character(scalar))
+                    index = hexEnd
+                } else {
+                    output.append(escaped)
+                    index = next
+                }
+            default:
+                output.append(escaped)
+                index = text.index(after: next)
+            }
+        }
+        return output
+    }
+
+    public static func replyHasNoStoreData(_ reply: String) -> Bool {
+        let grid = DXGrid.parse(reply)
+        if grid.rows.isEmpty { return true }
+        return grid.rows.allSatisfy { row in
+            let text = row.map(normalizeCell).joined(separator: " ").lowercased()
+            return text.isEmpty || text.contains("no data")
+        }
+    }
+
+    public static func structureDiagnostics(_ reply: String) -> String {
+        let prefix = String(reply.prefix(24))
+        let shape = String(prefix.map { character -> Character in
+            if character.isNumber { return "9" }
+            if character.isLetter { return character.isUppercase ? "A" : "a" }
+            return character
+        })
+        let decoded = decodedReply(reply)
+        let grid = DXGrid.parse(reply)
+        let headers = grid.headers.map { header -> String in
+            if c4Columns.contains(where: { $0.caseInsensitiveCompare(header) == .orderedSame }) {
+                return header
+            }
+            return storeCellShape(header)
+        }.joined(separator: "|")
+        let cells = grid.rows.first?.count ?? 0
+        let store = grid.rows.first?.first ?? ""
+        return "envelope \(shape) unwrap \(decoded.unwrapped ? "yes" : "no") decode \(decoded.decoded ? "yes" : "no") header-cells \(grid.headers.count) headers \(headers) data-cells \(cells) store-shape \(storeCellShape(store))"
+    }
+
+    static let c4Columns = [
+        "Store",
+        "E",
+        "Royalty Sales (Tot)",
+        "Royalty Sales (Avg)",
+        "PCYA",
+        "Order Count",
+        "Order Cnt PCYA",
+        "Actual Food %",
+        "Food Variance",
+        "Actual Labor %",
+        "Labor Variance",
+        "eADT",
+        "% of Orders in Singles",
+        "% of Est Extreme Deliveries",
+        "Avg Order Load Time",
+        "Avg Wait Time",
+        "Club Time",
+        "Avg OTD Time",
+        "cDOT %",
+        "Carside OTD",
+        "Cash Over / Short",
+        "Last OA (US) OER (Intl)",
+        "Last Self OA (US) Self OER (Intl)",
+    ]
 
     static func storeCellMatches(_ cell: String, store: String) -> Bool {
         let text = normalizeCell(cell)
@@ -203,7 +371,11 @@ public enum KeysReportParse {
 
     static func rowMatchesStore(cells: [String], html: String, headers: [String], store: String) -> Bool {
         if isFooterLabel(cells) { return false }
-        if let storeIndex = headerIndex(headers, "Store"), storeIndex < cells.count, storeCellMatches(cells[storeIndex], store: store) {
+        let aligned = alignedCells(cells, headerCount: headers.count)
+        if let storeCell = aligned.first, storeCellMatches(storeCell, store: store) {
+            return true
+        }
+        if let storeIndex = headerIndex(headers, "Store"), storeIndex < aligned.count, storeCellMatches(aligned[storeIndex], store: store) {
             return true
         }
         return html.contains("sr_\(store)")
@@ -220,7 +392,7 @@ public enum KeysReportParse {
     }
 
     private static func headerIndex(_ headers: [String], _ name: String) -> Int? {
-        headers.firstIndex { normalizeCell($0) == name }
+        headers.firstIndex { normalizeCell($0).range(of: name, options: .caseInsensitive) != nil }
     }
 
     private static func isFooterLabel(_ cells: [String]) -> Bool {
@@ -306,11 +478,14 @@ public enum KeysReportParse {
     }
 
     public static func reportDateMatch(in reply: String) -> (range: String?, source: String) {
-        if let params = lastParams(in: reply), let range = dateRange(in: params) ?? singleDate(in: params) {
-            return (range, "LASTPARAMS")
-        }
-        if let owned = elementText(reply, id: "report-date-range"), let range = dateRange(in: owned) ?? singleDate(in: owned) {
-            return (range, "report-date-range")
+        let html = decodedReply(reply).html
+        for candidate in [reply, html] {
+            if let params = lastParams(in: candidate), let range = dateRange(in: params) ?? singleDate(in: params) {
+                return (range, "LASTPARAMS")
+            }
+            if let owned = elementText(candidate, id: "report-date-range"), let range = dateRange(in: owned) ?? singleDate(in: owned) {
+                return (range, "report-date-range")
+            }
         }
         return (nil, "none")
     }
@@ -405,12 +580,11 @@ public enum KeysReportParse {
     public static func gridInspect(_ html: String, expectedStore: String) -> KeysGridInspect {
         let grid = DXGrid.parse(html)
         let match = matchedDataRow(grid, expectedStore: expectedStore)
-        let storeIndex = headerIndex(grid.headers, "Store")
         let shapeSource: String
-        if let match, let storeIndex, storeIndex < match.cells.count {
-            shapeSource = match.cells[storeIndex]
-        } else if let storeIndex, let first = grid.rows.first, storeIndex < first.count {
-            shapeSource = first[storeIndex]
+        if let match {
+            shapeSource = storeCellText(match.cells, headers: grid.headers)
+        } else if let first = grid.rows.first {
+            shapeSource = storeCellText(first, headers: grid.headers)
         } else {
             shapeSource = ""
         }
@@ -466,13 +640,23 @@ struct DXGrid {
     var footers: [[String]]
 
     static func parse(_ html: String) -> DXGrid {
-        let parsedRows = rowBlocks(html, rowClass: "dxgvDataRow")
+        let decoded = KeysReportParse.decodedReply(html).html
+        let parsedRows = rowBlocks(decoded, rowClass: "dxgvDataRow")
         return DXGrid(
-            headers: cells(html, pattern: #"class="[^"]*dxgvHeader[^"]*"[^>]*>(.*?)</t[dh]>"#),
+            headers: headerCells(decoded),
             rows: parsedRows.map(\.cells),
             rowHTML: parsedRows.map(\.html),
-            footers: rows(html, rowClass: "dxgvFooter") + footerRow(html)
+            footers: rows(decoded, rowClass: "dxgvFooter") + footerRow(decoded)
         )
+    }
+
+    private static func headerCells(_ html: String) -> [String] {
+        let marked = cells(html, pattern: #"<(?:td|th)\b[^>]*class=["'][^"']*dxgvHeader[^"']*["'][^>]*>([\s\S]*?)</(?:td|th)>"#)
+        if !marked.isEmpty { return marked }
+        guard let table = html.range(of: "id=\"ASPxGridViewMainReport\"", options: .caseInsensitive) else { return [] }
+        let tail = String(html[table.lowerBound...])
+        guard let rowEnd = tail.range(of: "</tr>", options: .caseInsensitive) else { return [] }
+        return topLevelCells(String(tail[..<rowEnd.lowerBound]))
     }
 
     private static func rowBlocks(_ html: String, rowClass: String) -> [(cells: [String], html: String)] {
@@ -486,7 +670,7 @@ struct DXGrid {
         return regex.matches(in: html, options: [], range: range).compactMap { match in
             guard let rowRange = Range(match.range, in: html) else { return nil }
             let block = String(html[rowRange])
-            let values = cells(block, pattern: #"class="[^"]*dxgv[^"]*"[^>]*>(.*?)</td>"#)
+            let values = topLevelCells(block)
             return values.isEmpty ? nil : (values, block)
         }
     }
@@ -513,6 +697,39 @@ struct DXGrid {
             let values = cells(String(html[rowRange]), pattern: #"class="[^"]*dxgv[^"]*"[^>]*>(.*?)</td>"#)
             return values.isEmpty ? nil : values
         }
+    }
+
+    private static func topLevelCells(_ html: String) -> [String] {
+        var cells: [String] = []
+        var index = html.startIndex
+        while index < html.endIndex {
+            guard let open = html.range(of: "<td", options: .caseInsensitive, range: index..<html.endIndex)
+                    ?? html.range(of: "<th", options: .caseInsensitive, range: index..<html.endIndex)
+            else { break }
+            guard let tagEnd = html.range(of: ">", range: open.upperBound..<html.endIndex) else { break }
+            var depth = 1
+            var cursor = tagEnd.upperBound
+            var close: Range<String.Index>?
+            while cursor < html.endIndex, depth > 0 {
+                let nextOpen = html.range(of: "<td", options: .caseInsensitive, range: cursor..<html.endIndex)
+                    ?? html.range(of: "<th", options: .caseInsensitive, range: cursor..<html.endIndex)
+                let nextClose = html.range(of: "</td>", options: .caseInsensitive, range: cursor..<html.endIndex)
+                    ?? html.range(of: "</th>", options: .caseInsensitive, range: cursor..<html.endIndex)
+                guard let nextClose else { break }
+                if let nextOpen, nextOpen.lowerBound < nextClose.lowerBound {
+                    depth += 1
+                    cursor = nextOpen.upperBound
+                } else {
+                    depth -= 1
+                    if depth == 0 { close = nextClose }
+                    cursor = nextClose.upperBound
+                }
+            }
+            guard let close else { break }
+            cells.append(KeysReportParse.normalizeCell(String(html[tagEnd.upperBound..<close.lowerBound])))
+            index = close.upperBound
+        }
+        return cells
     }
 
     private static func cells(_ html: String, pattern: String) -> [String] {

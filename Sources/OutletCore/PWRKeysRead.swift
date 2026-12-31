@@ -12,6 +12,7 @@ public enum KeysReadOutcome: Equatable, Sendable {
     case storeNotVisible(String)
     case storeListUnavailable
     case failed(String)
+    case notInYet
 }
 
 public protocol PWRReportSession: Sendable {
@@ -33,6 +34,9 @@ extension PWRNativeSession: PWRReportSession {
                     return .failed("no data for this day")
                 }
                 return .summary(row)
+            }
+            if KeysReportParse.replyHasNoStoreData(html) {
+                return .notInYet
             }
             if let shown = KeysReportParse.shownStore(from: html) {
                 return .mismatch(shown: shown, expected: store)
@@ -132,6 +136,9 @@ extension PWRNativeSession: PWRReportSession {
             noteKeys(
                 "\(reportName) requested \(ReportCalendar.slashDate(day)) option \(scope.optionName) args \(KeysGridCallback.argsShape(args)) fields \(fieldNames) reply bytes \(inspect.bytes) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") store-shape \(inspect.storeCellShape) headers-found \(inspect.headerHits) row-kind \(inspect.matchedRowKind) range \(shown) date-source \(dateMatch.source) GET proven POST-order proven CALLBACK proven-from-JS Bus callback proven-live-12/31-12:46AM isNewReport=1 proven-live isNewReport-later-same-page not-used BusLatest proven-earlier BusCustom proven-earlier BusPTD proven-earlier BusWTD unproven PTD-begin unproven row-type unproven JS-state unproven POST-headers different"
             )
+            if inspect.headers == 0 || inspect.storeCellShape.isEmpty {
+                noteKeys(KeysReportParse.structureDiagnostics(grid.body))
+            }
             if grid.status != 200 {
                 return .failed("PWR error \(grid.status) on grid")
             }
