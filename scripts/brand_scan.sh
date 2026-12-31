@@ -81,6 +81,10 @@ for dirpath, dirnames, filenames in os.walk(root):
             continue
         ext = os.path.splitext(name)[1].lower()
         if ext in text_ext or name.endswith(".plist"):
+            # App Lead ruling: exclude only Sources/OutletCore/NetworkHosts.swift.
+            normalized = path.replace("\\", "/")
+            if normalized.endswith("/Sources/OutletCore/NetworkHosts.swift"):
+                continue
             scanned += 1
             consider(path, as_text(path))
         elif ext == "" or is_mach_or_elf(path):

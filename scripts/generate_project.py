@@ -13,12 +13,20 @@ PBX = PROJECT / "project.pbxproj"
 SCHEME = PROJECT / "xcshareddata" / "xcschemes" / "PWROutlet.xcscheme"
 
 PACKAGE_PRODUCT = "OutletCore"
-APP_SOURCES = [
-    "App/PWROutlet/PWROutletApp.swift",
-    "App/PWROutlet/ReceiptPreviewView.swift",
-]
+APP_SOURCES = sorted(
+    str(path.relative_to(ROOT))
+    for path in (ROOT / "App/PWROutlet").glob("*.swift")
+)
 APP_RESOURCES = [
     "Tests/OutletCoreTests/Fixtures/p1-callout.input.json",
+]
+TEST_SOURCES = [
+    "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift",
+]
+TEST_RESOURCES = [
+    "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html",
+    "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html",
+    "Tests/PWROutletAppTests/Fixtures/pwr-login.html",
 ]
 
 
@@ -27,7 +35,7 @@ def uid(name: str) -> str:
 
 
 def main() -> None:
-    for path in APP_SOURCES + APP_RESOURCES + ["App/PWROutlet/Info.plist", "Package.swift"]:
+    for path in APP_SOURCES + APP_RESOURCES + TEST_SOURCES + TEST_RESOURCES + ["App/PWROutlet/Info.plist", "Package.swift"]:
         if not (ROOT / path).is_file():
             raise SystemExit(f"missing {path}")
 
@@ -43,6 +51,10 @@ def main() -> None:
     add_file("App/PWROutlet/Info.plist", "text.plist.xml")
     for path in APP_RESOURCES:
         add_file(path, "text.json")
+    for path in TEST_SOURCES:
+        add_file(path, "sourcecode.swift")
+    for path in TEST_RESOURCES:
+        add_file(path, "text.html")
 
     target_id = uid("target:PWROutlet")
     project_id = uid("project:PWROutlet")
@@ -62,6 +74,17 @@ def main() -> None:
     package_ref = uid("package:local")
     package_product = uid("package:product:OutletCore")
     package_build = uid("package:build:OutletCore")
+    test_target_id = uid("target:PWROutletAppTests")
+    test_sources_phase = uid("phase:test-sources")
+    test_resources_phase = uid("phase:test-resources")
+    test_frameworks_phase = uid("phase:test-frameworks")
+    test_config_list = uid("cfglist:tests")
+    test_debug = uid("cfg:tests:debug")
+    test_release = uid("cfg:tests:release")
+    test_product_ref = uid("product:PWROutletAppTests.xctest")
+    test_package_build = uid("package:build:tests:OutletCore")
+    test_dependency = uid("dependency:tests:app")
+    test_container = uid("container:tests:app")
 
     lines: list[str] = []
     lines.append("// !$*UTF8*$!")
@@ -86,11 +109,27 @@ def main() -> None:
     lines.append(
         f"		{package_build} /* {PACKAGE_PRODUCT} in Frameworks */ = {{isa = PBXBuildFile; productRef = {package_product} /* {PACKAGE_PRODUCT} */; }};"
     )
+    for path in TEST_SOURCES:
+        ref_id, _ = file_refs[path]
+        lines.append(
+            f"		{build_files[path]} /* {Path(path).name} in Sources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {Path(path).name} */; }};"
+        )
+    for path in TEST_RESOURCES:
+        ref_id, _ = file_refs[path]
+        lines.append(
+            f"		{build_files[path]} /* {Path(path).name} in Resources */ = {{isa = PBXBuildFile; fileRef = {ref_id} /* {Path(path).name} */; }};"
+        )
+    lines.append(
+        f"		{test_package_build} /* {PACKAGE_PRODUCT} in Frameworks */ = {{isa = PBXBuildFile; productRef = {package_product} /* {PACKAGE_PRODUCT} */; }};"
+    )
     lines.append("/* End PBXBuildFile section */")
     lines.append("")
     lines.append("/* Begin PBXFileReference section */")
     lines.append(
         f"		{product_ref} /* PWROutlet.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PWROutlet.app; sourceTree = BUILT_PRODUCTS_DIR; }};"
+    )
+    lines.append(
+        f"		{test_product_ref} /* PWROutletAppTests.xctest */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};"
     )
     for path, (ref_id, kind) in file_refs.items():
         lines.append(
@@ -104,6 +143,14 @@ def main() -> None:
     lines.append("			buildActionMask = 2147483647;")
     lines.append("			files = (")
     lines.append(f"				{package_build} /* {PACKAGE_PRODUCT} in Frameworks */,")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("		};")
+    lines.append(f"		{test_frameworks_phase} /* Frameworks */ = {{")
+    lines.append("			isa = PBXFrameworksBuildPhase;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    lines.append(f"				{test_package_build} /* {PACKAGE_PRODUCT} in Frameworks */,")
     lines.append("			);")
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
     lines.append("		};")
@@ -122,6 +169,7 @@ def main() -> None:
     lines.append("			isa = PBXGroup;")
     lines.append("			children = (")
     lines.append(f"				{product_ref} /* PWROutlet.app */,")
+    lines.append(f"				{test_product_ref} /* PWROutletAppTests.xctest */,")
     lines.append("			);")
     lines.append("			name = Products;")
     lines.append("			sourceTree = \"<group>\";")
@@ -158,7 +206,46 @@ def main() -> None:
     lines.append(f"			productReference = {product_ref} /* PWROutlet.app */;")
     lines.append("			productType = \"com.apple.product-type.application\";")
     lines.append("		};")
+    lines.append(f"		{test_target_id} /* PWROutletAppTests */ = {{")
+    lines.append("			isa = PBXNativeTarget;")
+    lines.append(f"			buildConfigurationList = {test_config_list} /* Build configuration list for PBXNativeTarget \"PWROutletAppTests\" */;")
+    lines.append("			buildPhases = (")
+    lines.append(f"				{test_sources_phase} /* Sources */,")
+    lines.append(f"				{test_frameworks_phase} /* Frameworks */,")
+    lines.append(f"				{test_resources_phase} /* Resources */,")
+    lines.append("			);")
+    lines.append("			buildRules = (")
+    lines.append("			);")
+    lines.append("			dependencies = (")
+    lines.append(f"				{test_dependency} /* PBXTargetDependency */,")
+    lines.append("			);")
+    lines.append("			name = PWROutletAppTests;")
+    lines.append("			packageProductDependencies = (")
+    lines.append(f"				{package_product} /* {PACKAGE_PRODUCT} */,")
+    lines.append("			);")
+    lines.append("			productName = PWROutletAppTests;")
+    lines.append(f"			productReference = {test_product_ref} /* PWROutletAppTests.xctest */;")
+    lines.append("			productType = \"com.apple.product-type.bundle.unit-test\";")
+    lines.append("		};")
     lines.append("/* End PBXNativeTarget section */")
+    lines.append("")
+    lines.append("/* Begin PBXContainerItemProxy section */")
+    lines.append(f"		{test_container} /* PBXContainerItemProxy */ = {{")
+    lines.append("			isa = PBXContainerItemProxy;")
+    lines.append(f"			containerPortal = {project_id} /* Project object */;")
+    lines.append("			proxyType = 1;")
+    lines.append(f"			remoteGlobalIDString = {target_id};")
+    lines.append("			remoteInfo = PWROutlet;")
+    lines.append("		};")
+    lines.append("/* End PBXContainerItemProxy section */")
+    lines.append("")
+    lines.append("/* Begin PBXTargetDependency section */")
+    lines.append(f"		{test_dependency} /* PBXTargetDependency */ = {{")
+    lines.append("			isa = PBXTargetDependency;")
+    lines.append(f"			target = {target_id} /* PWROutlet */;")
+    lines.append(f"			targetProxy = {test_container} /* PBXContainerItemProxy */;")
+    lines.append("		};")
+    lines.append("/* End PBXTargetDependency section */")
     lines.append("")
     lines.append("/* Begin PBXProject section */")
     lines.append(f"		{project_id} /* Project object */ = {{")
@@ -185,6 +272,7 @@ def main() -> None:
     lines.append("			projectRoot = \"\";")
     lines.append("			targets = (")
     lines.append(f"				{target_id} /* PWROutlet */,")
+    lines.append(f"				{test_target_id} /* PWROutletAppTests */,")
     lines.append("			);")
     lines.append("		};")
     lines.append("/* End PBXProject section */")
@@ -199,6 +287,15 @@ def main() -> None:
     lines.append("			);")
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
     lines.append("		};")
+    lines.append(f"		{test_resources_phase} /* Resources */ = {{")
+    lines.append("			isa = PBXResourcesBuildPhase;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    for path in TEST_RESOURCES:
+        lines.append(f"				{build_files[path]} /* {Path(path).name} in Resources */,")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("		};")
     lines.append("/* End PBXResourcesBuildPhase section */")
     lines.append("")
     lines.append("/* Begin PBXSourcesBuildPhase section */")
@@ -207,6 +304,15 @@ def main() -> None:
     lines.append("			buildActionMask = 2147483647;")
     lines.append("			files = (")
     for path in APP_SOURCES:
+        lines.append(f"				{build_files[path]} /* {Path(path).name} in Sources */,")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("		};")
+    lines.append(f"		{test_sources_phase} /* Sources */ = {{")
+    lines.append("			isa = PBXSourcesBuildPhase;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    for path in TEST_SOURCES:
         lines.append(f"				{build_files[path]} /* {Path(path).name} in Sources */,")
     lines.append("			);")
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
@@ -244,6 +350,24 @@ def main() -> None:
         lines.append("				PRODUCT_NAME = PWROutlet;")
         lines.append("				SWIFT_VERSION = 5.0;")
         lines.append("				TARGETED_DEVICE_FAMILY = 1;")
+        lines.append("				ENABLE_TESTABILITY = YES;")
+        lines.append("			};")
+        lines.append(f"			name = {name};")
+        lines.append("		};")
+
+    def test_cfg(cfg_id: str, name: str) -> None:
+        lines.append(f"		{cfg_id} /* {name} */ = {{")
+        lines.append("			isa = XCBuildConfiguration;")
+        lines.append("			buildSettings = {")
+        lines.append("				CODE_SIGN_STYLE = Automatic;")
+        lines.append("				GENERATE_INFOPLIST_FILE = YES;")
+        lines.append("				IPHONEOS_DEPLOYMENT_TARGET = 17.0;")
+        lines.append("				PRODUCT_BUNDLE_IDENTIFIER = app.pizzapal.pwroutlet.tests;")
+        lines.append("				PRODUCT_NAME = PWROutletAppTests;")
+        lines.append("				SWIFT_VERSION = 5.0;")
+        lines.append("				TARGETED_DEVICE_FAMILY = 1;")
+        lines.append("				TEST_HOST = \"$(BUILT_PRODUCTS_DIR)/PWROutlet.app/PWROutlet\";")
+        lines.append("				BUNDLE_LOADER = \"$(TEST_HOST)\";")
         lines.append("			};")
         lines.append(f"			name = {name};")
         lines.append("		};")
@@ -252,6 +376,8 @@ def main() -> None:
     project_cfg(release_proj, "Release")
     target_cfg(debug_tgt, "Debug")
     target_cfg(release_tgt, "Release")
+    test_cfg(test_debug, "Debug")
+    test_cfg(test_release, "Release")
     lines.append("/* End XCBuildConfiguration section */")
     lines.append("")
     lines.append("/* Begin XCConfigurationList section */")
@@ -269,6 +395,15 @@ def main() -> None:
     lines.append("			buildConfigurations = (")
     lines.append(f"				{debug_tgt} /* Debug */,")
     lines.append(f"				{release_tgt} /* Release */,")
+    lines.append("			);")
+    lines.append("			defaultConfigurationIsVisible = 0;")
+    lines.append("			defaultConfigurationName = Release;")
+    lines.append("		};")
+    lines.append(f"		{test_config_list} /* Build configuration list for PBXNativeTarget \"PWROutletAppTests\" */ = {{")
+    lines.append("			isa = XCConfigurationList;")
+    lines.append("			buildConfigurations = (")
+    lines.append(f"				{test_debug} /* Debug */,")
+    lines.append(f"				{test_release} /* Release */,")
     lines.append("			);")
     lines.append("			defaultConfigurationIsVisible = 0;")
     lines.append("			defaultConfigurationName = Release;")
@@ -323,6 +458,24 @@ def main() -> None:
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
+   <TestAction
+      buildConfiguration = "Debug"
+      selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
+      selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
+      shouldUseLaunchSchemeArgsEnv = "YES">
+      <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{test_target_id}"
+               BuildableName = "PWROutletAppTests.xctest"
+               BlueprintName = "PWROutletAppTests"
+               ReferencedContainer = "container:PWROutlet.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>
+   </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"

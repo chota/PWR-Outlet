@@ -4,7 +4,7 @@ import SwiftUI
 struct PWROutletApp: App {
     var body: some Scene {
         WindowGroup {
-            ReceiptPreviewView()
+            FieldTestRootView()
         }
     }
 }
