@@ -11,50 +11,56 @@ enum KeyboardDismiss {
     }
 }
 
-/// Keyboard Done lives on the NavigationStack so SwiftUI installs it as the
-/// keyboard accessory. A toolbar on Form alone does not appear above the pad.
+/// One keyboard toolbar on the NavigationStack that holds the fields.
+/// When a number pad is focused, the visible fallback Done bar is the only
+/// Done button so the UI test never sees two.
 struct KeyboardDoneToolbar<Focus: Hashable>: ViewModifier {
     var focused: FocusState<Focus?>.Binding
+    var fallbackWhenNumberPadFocused: Bool
 
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        focused.wrappedValue = nil
-                        KeyboardDismiss.resign()
+                if !fallbackWhenNumberPadFocused {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") {
+                            focused.wrappedValue = nil
+                            KeyboardDismiss.resign()
+                        }
+                        .accessibilityIdentifier("keyboard-done")
                     }
-                    .accessibilityIdentifier("keyboard-done")
                 }
             }
-    }
-}
-
-/// Tab-level Done so every number pad still gets the accessory even when a
-/// child NavigationStack toolbar does not install above the pad.
-struct KeyboardDoneResignToolbar: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        KeyboardDismiss.resign()
+            .safeAreaInset(edge: .bottom) {
+                if fallbackWhenNumberPadFocused {
+                    HStack {
+                        Spacer()
+                        Button("Done") {
+                            focused.wrappedValue = nil
+                            KeyboardDismiss.resign()
+                        }
+                        .accessibilityIdentifier("Done")
                     }
-                    .accessibilityIdentifier("keyboard-done")
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.bar)
                 }
             }
     }
 }
 
 extension View {
-    func keyboardDoneToolbar<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {
-        modifier(KeyboardDoneToolbar(focused: focused))
-    }
-
-    func keyboardDoneToolbar() -> some View {
-        modifier(KeyboardDoneResignToolbar())
+    func keyboardDoneToolbar<Focus: Hashable>(
+        _ focused: FocusState<Focus?>.Binding,
+        fallbackWhenNumberPadFocused: Bool = false
+    ) -> some View {
+        modifier(
+            KeyboardDoneToolbar(
+                focused: focused,
+                fallbackWhenNumberPadFocused: fallbackWhenNumberPadFocused
+            )
+        )
     }
 
     func dismissesKeyboardOnOutsideTap<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {

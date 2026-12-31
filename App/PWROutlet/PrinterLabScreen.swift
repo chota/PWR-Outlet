@@ -121,7 +121,16 @@ struct PrinterLabScreen: View {
             .navigationTitle("Printer lab")
             .accessibilityIdentifier("toolkit.lab")
         }
-        .keyboardDoneToolbar($focusedField)
+        .keyboardDoneToolbar($focusedField, fallbackWhenNumberPadFocused: numberPadFocused)
+    }
+
+    private var numberPadFocused: Bool {
+        switch focusedField {
+        case .port, .width, .bandHeight, .timeout, .charsPerLine:
+            return true
+        default:
+            return false
+        }
     }
 }
 

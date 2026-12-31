@@ -96,7 +96,16 @@ struct PrintersScreen: View {
             .navigationTitle("Printers")
             .onDisappear { model.stopDiscovery() }
         }
-        .keyboardDoneToolbar($focusedField)
+        .keyboardDoneToolbar($focusedField, fallbackWhenNumberPadFocused: numberPadFocused)
+    }
+
+    private var numberPadFocused: Bool {
+        switch focusedField {
+        case .port, .width:
+            return true
+        default:
+            return false
+        }
     }
 }
 
