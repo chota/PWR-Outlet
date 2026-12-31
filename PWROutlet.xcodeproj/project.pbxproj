@@ -7,41 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		CA8867AC430B8F2571BD2522 /* FontFace.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = DA1446655F95CD3C51CA4A3A /* FontFace.swift */; };
-		A85CA7184A448AA92788618F /* Formats.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 808BC8CB8EAF24D714B4DCE3 /* Formats.swift */; };
-		21E4AF8AB5B8E1374E5FD46D /* P1Callout.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = BD6DA7686E55395F36F009AE /* P1Callout.swift */; };
-		72681786149718C059E3A126 /* P1Input.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = C7C9EB615C1E76B98CEA5140 /* P1Input.swift */; };
-		27E4CF59B1E964B2650ED576 /* P1Parse.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = BCEAFE53D56F4F280C3C699B /* P1Parse.swift */; };
-		B7CDBF5D2B055F9C185FB966 /* ReceiptRenderer.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = ECC85ACEB753273993F33759 /* ReceiptRenderer.swift */; };
-		0D76FE913DEB7E05BA0674DF /* ReceiptWidth.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = C404569FF1076B3B4E2AE7BC /* ReceiptWidth.swift */; };
-		D008903090C6F938D500602C /* PWROutletApp.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */; };
-		C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */; };
-		5DA7AD5D619B119E0B1C7C69 /* stb_impl.c in Sources or Resources */ = {isa = PBXBuildFile; fileRef = AD82CC046E241802DED5A31C /* stb_impl.c */; };
-		286AFF4D97D5FA0C6279C526 /* DejaVuSans-Bold.ttf in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 303F919B704CF9E6CEB27D4C /* DejaVuSans-Bold.ttf */; };
-		E91EA5C4AE51F5D40F2C9DA2 /* NotoEmoji-Regular.ttf in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 151CFFC0F49D9C5DE12EAFF9 /* NotoEmoji-Regular.ttf */; };
-		B422D611E8EF196359A028E3 /* LICENSE-DejaVu.txt in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 03884097CB37B06EDAACF0C1 /* LICENSE-DejaVu.txt */; };
-		0A9F659D2DFACD687D395E86 /* OFL-NotoEmoji.txt in Sources or Resources */ = {isa = PBXBuildFile; fileRef = 1E432063073998DE7C107B98 /* OFL-NotoEmoji.txt */; };
-		1EB1D7D12A333499761682AC /* p1-callout.input.json in Sources or Resources */ = {isa = PBXBuildFile; fileRef = BDD88097B2D8ED9F78F96D5C /* p1-callout.input.json */; };
+		D008903090C6F938D500602C /* PWROutletApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */; };
+		C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */; };
+		1EB1D7D12A333499761682AC /* p1-callout.input.json in Resources */ = {isa = PBXBuildFile; fileRef = BDD88097B2D8ED9F78F96D5C /* p1-callout.input.json */; };
+		7C97CBF4AE6FFD70341797C7 /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		3103DF99C2D76A89734CF155 /* PWROutlet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PWROutlet.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		DA1446655F95CD3C51CA4A3A /* FontFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FontFace.swift"; path = "Sources/OutletCore/FontFace.swift"; sourceTree = SOURCE_ROOT; };
-		808BC8CB8EAF24D714B4DCE3 /* Formats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Formats.swift"; path = "Sources/OutletCore/Formats.swift"; sourceTree = SOURCE_ROOT; };
-		BD6DA7686E55395F36F009AE /* P1Callout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P1Callout.swift"; path = "Sources/OutletCore/P1Callout.swift"; sourceTree = SOURCE_ROOT; };
-		C7C9EB615C1E76B98CEA5140 /* P1Input.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P1Input.swift"; path = "Sources/OutletCore/P1Input.swift"; sourceTree = SOURCE_ROOT; };
-		BCEAFE53D56F4F280C3C699B /* P1Parse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "P1Parse.swift"; path = "Sources/OutletCore/P1Parse.swift"; sourceTree = SOURCE_ROOT; };
-		ECC85ACEB753273993F33759 /* ReceiptRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptRenderer.swift"; path = "Sources/OutletCore/ReceiptRenderer.swift"; sourceTree = SOURCE_ROOT; };
-		C404569FF1076B3B4E2AE7BC /* ReceiptWidth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptWidth.swift"; path = "Sources/OutletCore/ReceiptWidth.swift"; sourceTree = SOURCE_ROOT; };
 		203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWROutletApp.swift"; path = "App/PWROutlet/PWROutletApp.swift"; sourceTree = SOURCE_ROOT; };
 		2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptPreviewView.swift"; path = "App/PWROutlet/ReceiptPreviewView.swift"; sourceTree = SOURCE_ROOT; };
-		AD82CC046E241802DED5A31C /* stb_impl.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = "stb_impl.c"; path = "Sources/CStbTrueType/stb_impl.c"; sourceTree = SOURCE_ROOT; };
-		303F919B704CF9E6CEB27D4C /* DejaVuSans-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "DejaVuSans-Bold.ttf"; path = "Sources/OutletCore/Resources/DejaVuSans-Bold.ttf"; sourceTree = SOURCE_ROOT; };
-		151CFFC0F49D9C5DE12EAFF9 /* NotoEmoji-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "NotoEmoji-Regular.ttf"; path = "Sources/OutletCore/Resources/NotoEmoji-Regular.ttf"; sourceTree = SOURCE_ROOT; };
-		03884097CB37B06EDAACF0C1 /* LICENSE-DejaVu.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "LICENSE-DejaVu.txt"; path = "Sources/OutletCore/Resources/LICENSE-DejaVu.txt"; sourceTree = SOURCE_ROOT; };
-		1E432063073998DE7C107B98 /* OFL-NotoEmoji.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "OFL-NotoEmoji.txt"; path = "Sources/OutletCore/Resources/OFL-NotoEmoji.txt"; sourceTree = SOURCE_ROOT; };
-		BDD88097B2D8ED9F78F96D5C /* p1-callout.input.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "p1-callout.input.json"; path = "Tests/OutletCoreTests/Fixtures/p1-callout.input.json"; sourceTree = SOURCE_ROOT; };
 		98817DE51F0835E77169375A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "App/PWROutlet/Info.plist"; sourceTree = SOURCE_ROOT; };
+		BDD88097B2D8ED9F78F96D5C /* p1-callout.input.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "p1-callout.input.json"; path = "Tests/OutletCoreTests/Fixtures/p1-callout.input.json"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -49,6 +26,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C97CBF4AE6FFD70341797C7 /* OutletCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -58,7 +36,7 @@
 		ADCF10F76EBF2A74473E9DC4 = {
 			isa = PBXGroup;
 			children = (
-				9642F1047C1002A1EE72F0DB /* Sources */,
+				CF8D0BD4B75E8C2C174692A5 /* App */,
 				00C45FD35CB0F9C5F764F070 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -71,27 +49,15 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		9642F1047C1002A1EE72F0DB /* Sources */ = {
+		CF8D0BD4B75E8C2C174692A5 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				DA1446655F95CD3C51CA4A3A /* FontFace.swift */,
-				808BC8CB8EAF24D714B4DCE3 /* Formats.swift */,
-				BD6DA7686E55395F36F009AE /* P1Callout.swift */,
-				C7C9EB615C1E76B98CEA5140 /* P1Input.swift */,
-				BCEAFE53D56F4F280C3C699B /* P1Parse.swift */,
-				ECC85ACEB753273993F33759 /* ReceiptRenderer.swift */,
-				C404569FF1076B3B4E2AE7BC /* ReceiptWidth.swift */,
 				203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */,
 				2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */,
-				AD82CC046E241802DED5A31C /* stb_impl.c */,
-				303F919B704CF9E6CEB27D4C /* DejaVuSans-Bold.ttf */,
-				151CFFC0F49D9C5DE12EAFF9 /* NotoEmoji-Regular.ttf */,
-				03884097CB37B06EDAACF0C1 /* LICENSE-DejaVu.txt */,
-				1E432063073998DE7C107B98 /* OFL-NotoEmoji.txt */,
-				BDD88097B2D8ED9F78F96D5C /* p1-callout.input.json */,
 				98817DE51F0835E77169375A /* Info.plist */,
+				BDD88097B2D8ED9F78F96D5C /* p1-callout.input.json */,
 			);
-			name = Sources;
+			name = App;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -110,6 +76,9 @@
 			dependencies = (
 			);
 			name = PWROutlet;
+			packageProductDependencies = (
+				AF17104A4E54A9A82A5F0AE0 /* OutletCore */,
+			);
 			productName = PWROutlet;
 			productReference = 3103DF99C2D76A89734CF155 /* PWROutlet.app */;
 			productType = "com.apple.product-type.application";
@@ -133,6 +102,9 @@
 				Base,
 			);
 			mainGroup = ADCF10F76EBF2A74473E9DC4;
+			packageReferences = (
+				49EEF2B4054B73CA25391C68 /* XCLocalSwiftPackageReference "." */,
+			);
 			productRefGroup = 00C45FD35CB0F9C5F764F070 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -147,10 +119,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				286AFF4D97D5FA0C6279C526 /* DejaVuSans-Bold.ttf in Resources */,
-				E91EA5C4AE51F5D40F2C9DA2 /* NotoEmoji-Regular.ttf in Resources */,
-				B422D611E8EF196359A028E3 /* LICENSE-DejaVu.txt in Resources */,
-				0A9F659D2DFACD687D395E86 /* OFL-NotoEmoji.txt in Resources */,
 				1EB1D7D12A333499761682AC /* p1-callout.input.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -162,16 +130,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CA8867AC430B8F2571BD2522 /* FontFace.swift in Sources */,
-				A85CA7184A448AA92788618F /* Formats.swift in Sources */,
-				21E4AF8AB5B8E1374E5FD46D /* P1Callout.swift in Sources */,
-				72681786149718C059E3A126 /* P1Input.swift in Sources */,
-				27E4CF59B1E964B2650ED576 /* P1Parse.swift in Sources */,
-				B7CDBF5D2B055F9C185FB966 /* ReceiptRenderer.swift in Sources */,
-				0D76FE913DEB7E05BA0674DF /* ReceiptWidth.swift in Sources */,
 				D008903090C6F938D500602C /* PWROutletApp.swift in Sources */,
 				C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */,
-				5DA7AD5D619B119E0B1C7C69 /* stb_impl.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -208,10 +168,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Sources/CStbTrueType/include",
-				);
 				INFOPLIST_FILE = App/PWROutlet/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.pizzapal.pwroutlet;
@@ -227,10 +185,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
-				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Sources/CStbTrueType/include",
-				);
 				INFOPLIST_FILE = App/PWROutlet/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.pizzapal.pwroutlet;
@@ -262,6 +218,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		49EEF2B4054B73CA25391C68 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AF17104A4E54A9A82A5F0AE0 /* OutletCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 49EEF2B4054B73CA25391C68 /* XCLocalSwiftPackageReference "." */;
+			productName = OutletCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 8B5C9212F5748F8C0EC3EE91 /* Project object */;
 }

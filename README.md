@@ -30,6 +30,12 @@ python3 scripts/generate_project.py
 
 Open `PWROutlet.xcodeproj`. The preview screen renders the synthetic fixture receipt at a chosen width from 256 to 832 dots. Bundle ID: `app.pizzapal.pwroutlet`.
 
+Unsigned device build:
+
+```bash
+xcodebuild -project PWROutlet.xcodeproj -scheme PWROutlet -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath /tmp/pwroutlet-ios CODE_SIGNING_ALLOWED=NO build
+```
+
 ## Layout
 
 - `Sources/OutletCore` — P1 calculation, receipt text, 1-bit renderer

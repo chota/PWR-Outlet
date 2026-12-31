@@ -102,7 +102,9 @@ public enum P1Callout {
         if let rush = rushLine(input) {
             lines.append(rush)
         }
-        if let win = districtWin(input) {
+        let salesFresh = !salesStale && !salesMissing && districtSalesReadable(input)
+        let laborFresh = !laborStale && !laborMissing && districtLaborReadable(input)
+        if let win = districtWin(input, salesFresh: salesFresh, laborFresh: laborFresh) {
             lines.append(win)
         }
 
@@ -542,7 +544,18 @@ private extension P1Callout {
         return "🚗 \(count) delivery orders are on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."
     }
 
-    static func districtWin(_ input: P1Input) -> String? {
+    static func districtSalesReadable(_ input: P1Input) -> Bool {
+        number(input.sales?.royalty) != nil && number(input.sales?.eadt) != nil
+    }
+
+    static func districtLaborReadable(_ input: P1Input) -> Bool {
+        number(input.labor?.laborPct) != nil
+    }
+
+    static func districtWin(_ input: P1Input, salesFresh: Bool, laborFresh: Bool) -> String? {
+        // A win compares royalty, eADT, and labor %. If any of those sources is
+        // stale or unreadable, print no win line.
+        guard salesFresh, laborFresh else { return nil }
         guard let district = input.district, district.readable != false else { return nil }
         let store = input.settings.store
         let others = district.rows.filter { $0.store != store }
@@ -550,6 +563,7 @@ private extension P1Callout {
         let ownRoyalty = number(input.sales?.royalty)
         let ownEadt = number(input.sales?.eadt)
         let ownLabor = number(input.labor?.laborPct)
+        guard ownRoyalty != nil, ownEadt != nil, ownLabor != nil else { return nil }
 
         if let ownRoyalty {
             let readable = others.compactMap { row -> (String, Double)? in

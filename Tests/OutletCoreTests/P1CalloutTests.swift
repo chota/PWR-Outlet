@@ -61,6 +61,42 @@ final class P1CalloutTests: XCTestCase {
         XCTAssertFalse(result.lines.contains(where: { $0.hasPrefix("📊 ") }))
         XCTAssertTrue(result.lines.contains("Sales figures are stale (PWR as of 2:20 PM CT)."))
         XCTAssertTrue(result.lines.contains(where: { $0.hasPrefix("🧮 ") }))
+        XCTAssertFalse(result.lines.contains(where: { $0.hasPrefix("🏅 ") }))
+    }
+
+    func testDistrictWinSuppressedWhenSalesOrLaborUnavailable() throws {
+        let fresh = P1Callout.render(try FixtureSupport.calloutInput())
+        XCTAssertEqual(fresh.lines.last, "🏅 Fastest eADT in the district at 21.4. Nice work!")
+
+        let salesStale = try FixtureSupport.mutatedInput { root in
+            var sales = root["sales"] as! [String: Any]
+            sales["as_of_eastern"] = "3:20PM"
+            root["sales"] = sales
+        }
+        XCTAssertFalse(P1Callout.render(salesStale).lines.contains(where: { $0.hasPrefix("🏅 ") }))
+
+        let salesUnreadable = try FixtureSupport.mutatedInput { root in
+            var sales = root["sales"] as! [String: Any]
+            sales["readable"] = false
+            root["sales"] = sales
+        }
+        XCTAssertFalse(P1Callout.render(salesUnreadable).lines.contains(where: { $0.hasPrefix("🏅 ") }))
+
+        let laborStale = try FixtureSupport.mutatedInput { root in
+            var labor = root["labor"] as! [String: Any]
+            labor["as_of_store"] = "02:20PM"
+            root["labor"] = labor
+        }
+        let laborStaleResult = P1Callout.render(laborStale)
+        XCTAssertTrue(laborStaleResult.lines.contains(where: { $0.hasPrefix("Labor figures are stale") }))
+        XCTAssertFalse(laborStaleResult.lines.contains(where: { $0.hasPrefix("🏅 ") }))
+
+        let laborUnreadable = try FixtureSupport.mutatedInput { root in
+            var labor = root["labor"] as! [String: Any]
+            labor["readable"] = false
+            root["labor"] = labor
+        }
+        XCTAssertFalse(P1Callout.render(laborUnreadable).lines.contains(where: { $0.hasPrefix("🏅 ") }))
     }
 
     func testAvgLoadDeltaOnlyWhenChangeAtLeastOneTenth() throws {
