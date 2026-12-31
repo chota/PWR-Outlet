@@ -20,7 +20,6 @@ struct ToolsScreen: View {
             }
             .navigationTitle("Tools")
             .accessibilityIdentifier("toolkit.tools")
-            .keyboardDoneToolbar()
         }
     }
 }
@@ -106,7 +105,6 @@ struct SelectorPane: View {
         }
         .navigationTitle("Selectors")
         .accessibilityIdentifier("toolkit.selectors")
-        .keyboardDoneToolbar()
     }
 }
 

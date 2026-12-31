@@ -1,6 +1,7 @@
 import SwiftUI
 import OutletCore
 import UIKit
+import ObjectiveC
 
 struct FieldTestRootView: View {
     @StateObject private var model = FieldTestModel()
@@ -26,7 +27,6 @@ struct FieldTestRootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .accessibilityIdentifier("tab-settings")
         }
-        .keyboardDoneToolbar()
         .onAppear { model.start() }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in
             model.showReporter = true
@@ -34,7 +34,7 @@ struct FieldTestRootView: View {
         .sheet(isPresented: $model.showReporter) {
             ReporterSheet(model: model)
         }
-        .background(ShakeCatcher())
+        .background(ShakeWindowHook())
     }
 }
 
@@ -42,32 +42,23 @@ extension Notification.Name {
     static let deviceDidShake = Notification.Name("pwroutlet.deviceDidShake")
 }
 
-struct ShakeCatcher: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> ShakeController {
-        ShakeController()
+/// Installs shake detection on the existing window. No view becomes first responder.
+struct ShakeWindowHook: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        return view
     }
 
-    func updateUIViewController(_ uiViewController: ShakeController, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            ShakeWindow.install(on: uiView.window)
+        }
+    }
 }
 
-final class ShakeController: UIViewController {
-    override var canBecomeFirstResponder: Bool { true }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(keyboardDidHide),
-            name: UIResponder.keyboardDidHideNotification,
-            object: nil
-        )
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        reclaimFirstResponderIfIdle()
-    }
-
+final class ShakeWindow: UIWindow {
     override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
         if motion == .motionShake {
             NotificationCenter.default.post(name: .deviceDidShake, object: nil)
@@ -75,28 +66,10 @@ final class ShakeController: UIViewController {
         super.motionEnded(motion, with: event)
     }
 
-    @objc private func keyboardDidHide() {
-        reclaimFirstResponderIfIdle()
-    }
-
-    private func reclaimFirstResponderIfIdle() {
-        guard view.window != nil else { return }
-        if view.window?.firstResponderTextInput == nil {
-            becomeFirstResponder()
+    static func install(on window: UIWindow?) {
+        guard let window else { return }
+        if object_getClass(window) != ShakeWindow.self {
+            object_setClass(window, ShakeWindow.self)
         }
-    }
-}
-
-private extension UIView {
-    var firstResponderTextInput: UIView? {
-        if isFirstResponder, self is UITextField || self is UITextView {
-            return self
-        }
-        for child in subviews {
-            if let found = child.firstResponderTextInput {
-                return found
-            }
-        }
-        return nil
     }
 }
