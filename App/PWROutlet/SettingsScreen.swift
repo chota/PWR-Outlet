@@ -26,8 +26,10 @@ struct SettingsScreen: View {
                         focusedField = nil
                         model.signInPWR()
                     }
-                    Button("Try again") {
-                        model.tryAgainPWR()
+                    if model.canTryAgain {
+                        Button("Try again") {
+                            model.tryAgainPWR()
+                        }
                     }
                     Button("Forget PWR login") {
                         model.forgetPWRLogin()

@@ -18,6 +18,8 @@ final class FakePWRServer: @unchecked Sendable {
     var loggedOutOnce = false
     var storeListJSON = #"{"d":"{\"Data\":[{\"UNIQUEID\":\"sr_2801\"},{\"UNIQUEID\":\"sr_2727\"}]}"}"#
     var gridStoreOnly: String?
+    var reportDelay: TimeInterval = 0
+    var reportReturnsLoggedOut = false
 
     private var serverFD: Int32 = -1
     private let lock = NSLock()
@@ -125,6 +127,8 @@ final class FakePWRServer: @unchecked Sendable {
             return text(storeListJSON, type: "application/json")
         }
         if method == "GET", path.hasSuffix("/GetReportJSON") {
+            if reportDelay > 0 { Thread.sleep(forTimeInterval: reportDelay) }
+            if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }
             if conflictOnRead { return html(FakePWRPages.conflict) }
             if loggedOutOnce && !loggedOutServed {
                 loggedOutServed = true

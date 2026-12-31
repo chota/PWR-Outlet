@@ -26,6 +26,7 @@ final class FieldTestModel: ObservableObject {
     @Published var usernameText = ""
     @Published var passwordText = ""
     @Published var accessibleStores: [String] = []
+    @Published var signInLatched = false
     @Published var labHost = ""
     @Published var labPort = "9100"
     @Published var labDriver: PrinterDriverKind = .escpos
@@ -119,6 +120,14 @@ final class FieldTestModel: ObservableObject {
         signedOutGate.canRead && !readingPWR && pickedStore != nil
     }
 
+    var pwrSessionOpen: Bool {
+        signedOutGate.canRead
+    }
+
+    var pwrKitGeneration: Int {
+        sessionGate.generation
+    }
+
     func start() {
         session = sessionStore.load()
         printers = printerStore.load()
@@ -193,19 +202,26 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "Signing in to PWR…"
         Task {
             await pwr.clearLatchForEditOrRetry()
-            let status = await pwr.signIn(login)
+            let status = await pwr.signIn(login, explicit: true)
+            signInLatched = await pwr.latched
             await refreshPWRStatus(status)
         }
     }
 
+    var canTryAgain: Bool {
+        PWRTryAgainGate(signedOut: signedOutGate.signedOut, latched: signInLatched).isAvailable
+    }
+
     func tryAgainPWR() {
+        guard canTryAgain else { return }
         Task {
             await pwr.clearLatchForEditOrRetry()
             guard let saved = credentials.load() else {
                 pwrStatus = "Enter the PWR username and password."
                 return
             }
-            let status = await pwr.signIn(saved)
+            let status = await pwr.signIn(saved, explicit: true)
+            signInLatched = await pwr.latched
             await refreshPWRStatus(status)
         }
     }
@@ -222,6 +238,7 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "PWR login forgotten."
         signedOutGate.markSignedOut()
         pwrSignedIn = false
+        signInLatched = false
         Task { await pwr.forget() }
     }
 
@@ -288,13 +305,14 @@ final class FieldTestModel: ObservableObject {
         salesLines = []
         accessibleStores = []
         lastReadLabel = "No read yet"
-        pwrStatus = "Signed out of PWR."
+        pwrStatus = "Signing out of PWR."
         Task {
             await pwr.signOut(onStillWaiting: { [weak self] in
                 await MainActor.run {
-                    self?.pwrStatus = "Waiting for PWR to finish..."
+                    self?.pwrStatus = PWRSignOutStatus.waiting
                 }
             })
+            pwrStatus = PWRSignOutStatus.signedOut
         }
     }
 

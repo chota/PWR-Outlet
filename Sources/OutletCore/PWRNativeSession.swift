@@ -421,6 +421,7 @@ public struct PWRRecordedRequest: Equatable, Sendable {
 
 public actor PWRNativeSession {
     public private(set) var signedIn = false
+    public private(set) var userSignedOut = false
     public private(set) var latched = false
     public private(set) var latchStatus: PWRSessionStatus?
     public private(set) var accessibleStores: [String] = []
@@ -477,8 +478,10 @@ public actor PWRNativeSession {
         PageOutline.redact(html: lastPageHTML)
     }
 
-    public func signIn(_ login: PWRLogin) async -> PWRSessionStatus {
+    public func signIn(_ login: PWRLogin, explicit: Bool = true) async -> PWRSessionStatus {
+        if userSignedOut && !explicit { return .loggedOut }
         if latched { return .latched }
+        if explicit { userSignedOut = false }
         self.login = login
         await queue.markSignedIn()
         do {
@@ -503,6 +506,7 @@ public actor PWRNativeSession {
             }
             return .ok
         } catch {
+            if userSignedOut { return .loggedOut }
             return latch(.signInFailed)
         }
     }
@@ -521,9 +525,12 @@ public actor PWRNativeSession {
             return (.storeNotVisible(expectedStore), nil)
         }
         let first = await readSalesOnce(expectedStore: expectedStore, generation: started)
+        if userSignedOut || generation != started { return (.loggedOut, nil) }
         if first.0 == .loggedOut {
-            let relogin = await silentReloginOnce()
+            if userSignedOut || generation != started { return (.loggedOut, nil) }
+            let relogin = await silentReloginOnce(generation: started)
             if relogin != .ok { return (relogin, nil) }
+            if userSignedOut || generation != started { return (.loggedOut, nil) }
             let again = await readSalesOnce(expectedStore: expectedStore, generation: started)
             if again.0 == .ok { idleReloginCount = 0 }
             return again
@@ -533,6 +540,7 @@ public actor PWRNativeSession {
             return first
         }
         if let values = first.1, values.store != expectedStore {
+            if userSignedOut || generation != started { return (.loggedOut, nil) }
             let retry = await readSalesOnce(expectedStore: expectedStore, generation: started)
             if let again = retry.1, again.store == expectedStore {
                 return (.ok, again)
@@ -543,6 +551,7 @@ public actor PWRNativeSession {
     }
 
     public func signOut(onStillWaiting: (@Sendable () async -> Void)? = nil) async {
+        userSignedOut = true
         generation += 1
         lastSales = nil
         accessibleStores = []
@@ -570,13 +579,15 @@ public actor PWRNativeSession {
         }.count
     }
 
-    private func silentReloginOnce() async -> PWRSessionStatus {
+    private func silentReloginOnce(generation: Int) async -> PWRSessionStatus {
+        if userSignedOut || self.generation != generation { return .loggedOut }
         guard idleReloginCount == 0, let login else {
             return latch(.loggedOut)
         }
         idleReloginCount += 1
         signedIn = false
-        let status = await signIn(login)
+        let status = await signIn(login, explicit: false)
+        if userSignedOut || self.generation != generation { return .loggedOut }
         return status
     }
 
@@ -598,8 +609,9 @@ public actor PWRNativeSession {
     private func readSalesOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRSalesValues?) {
         do {
             let scope = "sr_\(expectedStore)"
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let report = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=868&dashID=41&scopeCode=\(scope)&dateOptionName=RealTime")
-            if generation != self.generation { return (.loggedOut, nil) }
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let reportKind = classifyBody(report)
             if reportKind != .ok {
                 let status = PWRPageClassifier.status(for: reportKind)
@@ -610,18 +622,20 @@ public actor PWRNativeSession {
             }
             _ = PWRReportJSON.logoutMinutes(report.data)
 
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let page = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1&scopeCode=\(scope)")
             let fields = PWRFormParser.hiddenFields(in: page.body)
             var bodyFields = fields
             bodyFields.append(("scopeCode", scope))
             bodyFields.append(("__CALLBACKPARAM", "c0:"))
             let body = Data(bodyFields.map { "\($0.0)=\($0.1)" }.joined(separator: "&").utf8)
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let grid = try await post(
                 path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
                 body: body,
                 contentType: "application/x-www-form-urlencoded"
             )
-            if generation != self.generation { return (.loggedOut, nil) }
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let gridKind = PWRPageClassifier.classify(grid.body)
             if gridKind != .ok {
                 return (PWRPageClassifier.status(for: gridKind), nil)
@@ -643,8 +657,10 @@ public actor PWRNativeSession {
             }
             return (.unreadable("Sales values missing"), nil)
         } catch let error as PWRSessionStatus {
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             return (error, nil)
         } catch {
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             return (.unreadable("PWR couldn't be read."), nil)
         }
     }
@@ -691,8 +707,15 @@ public actor PWRNativeSession {
     }
 
     private func send(method: String, path: String, body: Data?, contentType: String?) async throws -> HTTPText {
-        try await queue.perform {
-            try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true)
+        if userSignedOut { throw PWRSessionStatus.loggedOut }
+        let started = generation
+        return try await queue.perform {
+            let signedOut = await self.userSignedOut
+            let current = await self.generation
+            if signedOut || started != current {
+                throw PWRSessionStatus.loggedOut
+            }
+            return try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true)
         }
     }
 
@@ -726,6 +749,8 @@ public actor PWRNativeSession {
     }
 
     public func fetchPageForKit(expectedStore: String) async -> PWRSessionStatus {
+        let started = generation
+        if userSignedOut || generation != started { return .loggedOut }
         if latched { return .latched }
         guard signedIn else { return .loggedOut }
         guard !accessibleStores.isEmpty else { return .storeListUnavailable }
@@ -733,13 +758,17 @@ public actor PWRNativeSession {
             return .storeNotVisible(expectedStore)
         }
         do {
+            if userSignedOut || generation != started { return .loggedOut }
             let scope = "sr_\(expectedStore)"
             let page = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1&scopeCode=\(scope)")
+            if userSignedOut || generation != started { return .loggedOut }
             let kind = PWRPageClassifier.classify(page.body)
             return PWRPageClassifier.status(for: kind)
         } catch let status as PWRSessionStatus {
+            if userSignedOut || generation != started { return .loggedOut }
             return status
         } catch {
+            if userSignedOut || generation != started { return .loggedOut }
             return .unreadable("PWR couldn't be read.")
         }
     }
