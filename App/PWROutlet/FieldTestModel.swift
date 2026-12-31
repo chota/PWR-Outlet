@@ -129,12 +129,31 @@ final class FieldTestModel: ObservableObject {
             usernameText = ""
             passwordText = ""
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-seed-printer") {
+            seedPrinterForUITest()
+        }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-ui-testing"),
            ProcessInfo.processInfo.arguments.contains("-uitest-reset-tape") {
             resetTapeForUITest()
         }
         #endif
+    }
+
+    /// UI-test only. Seeds one synthetic saved printer so Test print has a real row.
+    func seedPrinterForUITest() {
+        let printer = SavedPrinter(
+            id: "uitest-printer",
+            label: "2801 - Counter",
+            storeNumber: "2801",
+            location: "Counter",
+            host: "192.0.2.10",
+            port: 9100
+        )
+        printerStore.save([printer])
+        printers = [printer]
+        pickedStoreStore.save("2801")
+        pickedStore = "2801"
     }
 
     /// UI-test only. Clears leftover Simulator tape rows and seeds one synthetic entry.

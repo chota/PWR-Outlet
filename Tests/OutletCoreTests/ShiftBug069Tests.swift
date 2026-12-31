@@ -5,26 +5,31 @@ import XCTest
 final class ShiftBug069Tests: XCTestCase {
     func testSlowReadAcrossSignOutSendsNothingFurtherAndEndsSignedOut() async throws {
         let server = try FakePWRServer()
-        server.reportDelay = 0.35
+        server.holdSalesRead = true
         server.reportReturnsLoggedOut = true
-        defer { server.stop() }
+        defer {
+            server.releaseSalesRead()
+            server.stop()
+        }
         let queue = PWRActionQueue(clock: ImmediateClock())
         await queue.setWait(.off)
         let session = PWRNativeSession(baseURL: server.baseURL, queue: queue)
         let signedIn = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
         XCTAssertEqual(signedIn, .ok)
+        XCTAssertFalse(server.requests.contains(where: server.isSalesRead))
 
         let readTask = Task { await session.readSales(expectedStore: "2801") }
-        let started = Date().addingTimeInterval(2)
-        while Date() < started {
-            if server.requests.contains(where: { $0.url.contains("RPT=747") }) { break }
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
-        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("RPT=747") }))
+        XCTAssertTrue(server.waitForSalesRead(timeout: 2))
+        XCTAssertEqual(server.requests.filter(server.isSalesRead).count, 1)
 
         var status = PWRSignOutStatus.waiting
         let before = server.requests.count
-        await session.signOut()
+        let signOutTask = Task { await session.signOut() }
+        while await !session.userSignedOut {
+            await Task.yield()
+        }
+        server.releaseSalesRead()
+        await signOutTask.value
         status = PWRSignOutStatus.signedOut
         let read = await readTask.value
         XCTAssertEqual(read.0, .loggedOut)

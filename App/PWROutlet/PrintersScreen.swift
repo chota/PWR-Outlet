@@ -18,6 +18,12 @@ struct PrintersScreen: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !model.printerMessage.isEmpty {
+                    Section {
+                        Text(model.printerMessage)
+                            .accessibilityIdentifier("printer-message")
+                    }
+                }
                 Section("Find") {
                     Button(model.findingPrinters ? "Stop looking" : "Find printers") {
                         focusedField = nil
@@ -97,11 +103,6 @@ struct PrintersScreen: View {
                         model.printStats()
                     }
                     .disabled(!model.canPrintStats)
-                }
-                if !model.printerMessage.isEmpty {
-                    Section {
-                        Text(model.printerMessage)
-                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)

@@ -26,6 +26,7 @@ public final class DiagnosticsLog: @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
     private var entries: [DiagnosticsEntry] = []
+    private var storedBytes = 0
 
     public init(url: URL) {
         self.url = url
@@ -55,8 +56,13 @@ public final class DiagnosticsLog: @unchecked Sendable {
         let entry = DiagnosticsEntry(date: date, category: category, message: redacted)
         lock.lock()
         entries.append(entry)
-        trimLocked()
-        appendLocked(entry.line)
+        storedBytes += entry.line.utf8.count + 1
+        if storedBytes > Self.maxBytes {
+            trimLocked()
+            persistLocked()
+        } else {
+            appendLocked(entry.line)
+        }
         lock.unlock()
     }
 
@@ -84,6 +90,7 @@ public final class DiagnosticsLog: @unchecked Sendable {
     public func clear() {
         lock.lock()
         entries = []
+        storedBytes = 0
         persistLocked()
         lock.unlock()
     }
@@ -164,6 +171,7 @@ public final class DiagnosticsLog: @unchecked Sendable {
         for line in Self.repairedLines(from: text) {
             if let entry = parse(line, formatter: formatter) {
                 entries.append(entry)
+                storedBytes += entry.line.utf8.count + 1
             }
             if line != text { repaired = true }
         }
@@ -184,14 +192,10 @@ public final class DiagnosticsLog: @unchecked Sendable {
     }
 
     private func trimLocked() {
-        var blob = entries.map(\.line).joined(separator: "\n")
-        var trimmed = false
-        while blob.utf8.count > Self.maxBytes, !entries.isEmpty {
-            entries.removeFirst()
-            blob = entries.map(\.line).joined(separator: "\n")
-            trimmed = true
+        while storedBytes > Self.maxBytes, !entries.isEmpty {
+            let removed = entries.removeFirst()
+            storedBytes -= removed.line.utf8.count + 1
         }
-        if trimmed { persistLocked() }
     }
 
     private func appendLocked(_ line: String) {

@@ -559,6 +559,13 @@ public enum PWRSalesGrid {
 public struct PWRRecordedRequest: Equatable, Sendable {
     public var method: String
     public var url: String
+    public var xhr: Bool
+
+    public init(method: String, url: String, xhr: Bool = false) {
+        self.method = method
+        self.url = url
+        self.xhr = xhr
+    }
 }
 
 public actor PWRNativeSession {
@@ -781,9 +788,11 @@ public actor PWRNativeSession {
 
     public func scopedRequestCount() -> Int {
         requests.filter { request in
-            request.url.contains("sr_") && !request.url.contains("sr_selectmany")
-                || request.url.contains("scopeCode=sr_")
-                || request.url.contains("RPT=747")
+            guard request.xhr else { return false }
+            guard let url = URL(string: request.url) else { return false }
+            let query = url.query ?? ""
+            return url.path == "/PWR/MobileJS/MobileKeys.aspx"
+                && query == "RPT=747&RGID=1&RsgID=1"
         }.count
     }
 
@@ -990,7 +999,7 @@ public actor PWRNativeSession {
             }
         }
         if record {
-            requests.append(PWRRecordedRequest(method: method, url: url.absoluteString))
+            requests.append(PWRRecordedRequest(method: method, url: url.absoluteString, xhr: xhr))
             var secrets = [login?.username, login?.password].compactMap { $0 }
             if let token = token ?? antiForgeryToken {
                 secrets.append(token)

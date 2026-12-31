@@ -40,6 +40,35 @@ final class FakePWRServer: @unchecked Sendable {
     private(set) var requests: [Recorded] = []
     private var loggedOutServed = false
     private(set) var port: UInt16 = 0
+    var holdSalesRead = false
+    private let salesGate = NSCondition()
+    private var salesReadSeen = false
+    private var salesReadReleased = false
+
+    static let salesReadURL = "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"
+
+    func isSalesRead(_ request: Recorded) -> Bool {
+        request.method == "GET"
+            && request.url == Self.salesReadURL
+            && request.headers["x-requested-with"] == "XMLHttpRequest"
+    }
+
+    func waitForSalesRead(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        salesGate.lock()
+        defer { salesGate.unlock() }
+        while !salesReadSeen {
+            if !salesGate.wait(until: deadline) { return salesReadSeen }
+        }
+        return true
+    }
+
+    func releaseSalesRead() {
+        salesGate.lock()
+        salesReadReleased = true
+        salesGate.broadcast()
+        salesGate.unlock()
+    }
 
     var baseURL: URL {
         URL(string: "http://127.0.0.1:\(port)")!
@@ -113,9 +142,16 @@ final class FakePWRServer: @unchecked Sendable {
         let target = requestLine.dropFirst().first.map(String.init) ?? "/"
         let path = target.split(separator: "?").first.map(String.init) ?? target
         let headers = headerMap(header)
+        let recorded = Recorded(method: method, path: path, url: target, body: body, headers: headers)
         lock.lock()
-        requests.append(Recorded(method: method, path: path, url: target, body: body, headers: headers))
+        requests.append(recorded)
         lock.unlock()
+        if isSalesRead(recorded) {
+            salesGate.lock()
+            salesReadSeen = true
+            salesGate.broadcast()
+            salesGate.unlock()
+        }
         let response = route(method: method, path: path, target: target, body: body, headers: headers)
         _ = response.withUnsafeBytes { raw in
             send(client, raw.baseAddress, response.count, 0)
@@ -151,7 +187,13 @@ final class FakePWRServer: @unchecked Sendable {
                 return html(FakePWRPages.shell)
             }
             if headers["x-requested-with"] == "XMLHttpRequest" {
-                if reportDelay > 0 { Thread.sleep(forTimeInterval: reportDelay) }
+                if holdSalesRead {
+                    salesGate.lock()
+                    while !salesReadReleased {
+                        salesGate.wait()
+                    }
+                    salesGate.unlock()
+                }
                 if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }
                 if loggedOutOnce && !loggedOutServed {
                     loggedOutServed = true

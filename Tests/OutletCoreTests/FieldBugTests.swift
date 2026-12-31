@@ -90,6 +90,25 @@ final class FieldBugTests: XCTestCase {
         XCTAssertEqual(lines.filter { $0.contains("launch two") }.count, 1)
     }
 
+    func testDiagnosticsLogStaysUnderTheCapWithoutDuplicateLines() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let log = DiagnosticsLog(directory: folder)
+        let payload = String(repeating: "x", count: 400)
+        var written = 0
+        while written < DiagnosticsLog.maxBytes + 8_000 {
+            log.append(category: "app", message: "\(written)-\(payload)")
+            written += payload.utf8.count + 40
+        }
+        let data = try Data(contentsOf: log.fileURL)
+        XCTAssertLessThanOrEqual(data.count, DiagnosticsLog.maxBytes)
+        let text = String(decoding: data, as: UTF8.self)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).filter { !$0.isEmpty }
+        XCTAssertFalse(lines.isEmpty)
+        XCTAssertEqual(Set(lines).count, lines.count)
+        XCTAssertEqual(lines, log.snapshot().map(\.line))
+    }
+
     func testScreenshotCheckRejectsUniformWhite() {
         let white = Data(repeating: 255, count: 16)
         XCTAssertTrue(ScreenshotCheck.isUniformlyWhite(white))
