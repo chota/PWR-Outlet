@@ -60,6 +60,28 @@ final class FieldToolkitSimulatorTests: XCTestCase {
         XCTAssertEqual(model.tapeEntries.count, 1)
     }
 
+    @MainActor
+    func testSaveReportProducesShareURLAndRequestsShareSheet() throws {
+        let model = FieldTestModel(credentials: MemoryCredentialStore())
+        model.start()
+        model.showReporter = true
+        model.saveAndShareReport(
+            title: "Share check",
+            note: "Need a share sheet",
+            includeScreenshot: false,
+            screenshot: nil,
+            extras: []
+        )
+        XCTAssertEqual(model.reporterSaveMessage, "Saved. Also in Tools > Reports.")
+        XCTAssertNotNil(model.reporterShareURL)
+        XCTAssertTrue(model.showReporter, "reporter stays open until the share sheet closes")
+        let saved = try XCTUnwrap(model.reports.first)
+        XCTAssertNotNil(model.shareReport(saved), "Reports row share should return a bundle URL")
+        model.finishReporterShare()
+        XCTAssertFalse(model.showReporter)
+        XCTAssertNil(model.reporterShareURL)
+    }
+
     func testReaderSeesSyntheticPage() throws {
         let html = try fixture("pwr-sales-9001.html")
         let report = ReaderSees.inspect(html: html, overrides: SelectorOverrideStore())

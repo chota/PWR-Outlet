@@ -61,6 +61,8 @@ final class FieldTestModel: ObservableObject {
     @Published var logFilter = "All"
     @Published var reports: [ProblemReport] = []
     @Published var showReporter = false
+    @Published var reporterSaveMessage = ""
+    @Published var reporterShareURL: URL?
     @Published var tapeEntries: [TapeEntry] = []
     @Published var tapeOnlyWidth = PrinterCatalog.defaultWidthDots
     @Published var pendingTapePNG: Data?

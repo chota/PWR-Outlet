@@ -5,6 +5,7 @@ public enum DiagnosticsRedaction {
         var output = text
         output = redactPasswords(output)
         output = redactCookieValues(output)
+        output = redactPageText(output)
         output = redactCoordinates(output)
         output = redactPhones(output)
         output = redactAddresses(output)
@@ -43,6 +44,21 @@ public enum DiagnosticsRedaction {
             pattern: #"(?i)\b([A-Za-z0-9_\-]{2,})=([A-Za-z0-9%+\/=_\-]{8,})"#,
             template: "$1=[redacted]"
         )
+        return output
+    }
+
+    private static func redactPageText(_ text: String) -> String {
+        var output = replace(
+            text,
+            pattern: #"(?is)<html\b[^>]*>.*?</html>"#,
+            template: "[page text]"
+        )
+        output = replace(
+            output,
+            pattern: #"(?is)<table\b[^>]*>.*?</table>"#,
+            template: "[page text]"
+        )
+        output = replace(output, pattern: #"<[^>]+>"#, template: " ")
         return output
     }
 

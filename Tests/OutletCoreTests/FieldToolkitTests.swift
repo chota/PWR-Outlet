@@ -144,6 +144,40 @@ final class FieldToolkitTests: XCTestCase {
         XCTAssertTrue(markdown.contains("abc123"))
     }
 
+    func testReportBundleRedactsCredentialsCookiesAndPageText() throws {
+        let report = ProblemReport(
+            title: "Share check",
+            note: "password=secret-pass cookie=SESSION=cookie-secret-value <html>Sales grid page text</html>",
+            commit: "abc123"
+        )
+        let zip = ReportBundle.zip(
+            report: report,
+            logText: "password=secret-pass\ncookie=SESSION=cookie-secret-value\n<html>Sales grid page text</html>",
+            screenshot: nil,
+            extras: []
+        )
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("report-share-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try XCTUnwrap(ReportShare.writeBundle(reportID: report.id, zip: zip, folder: folder))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+        let entries = ZipStore.list(try Data(contentsOf: url))
+        let markdown = String(decoding: entries.first(where: { $0.path == "report.md" })!.data, as: UTF8.self)
+        let log = String(decoding: entries.first(where: { $0.path == "log.txt" })!.data, as: UTF8.self)
+        for text in [markdown, log] {
+            XCTAssertFalse(text.contains("secret-pass"))
+            XCTAssertFalse(text.contains("cookie-secret-value"))
+            XCTAssertFalse(text.contains("Sales grid page text"))
+            XCTAssertFalse(text.contains("<html>"))
+        }
+    }
+
+    func testSavedReportsSortNewestFirst() {
+        let older = ProblemReport(title: "Older", note: "", createdAt: Date(timeIntervalSince1970: 10))
+        let newer = ProblemReport(title: "Newer", note: "", createdAt: Date(timeIntervalSince1970: 20))
+        XCTAssertEqual(ReportShare.newestFirst([older, newer]).map(\.title), ["Newer", "Older"])
+    }
+
     func testSelectorOverrideTestAndReset() throws {
         let html = try String(contentsOf: FixtureSupport.fixtureURL("pwr-sales-9001.html"), encoding: .utf8)
         var store = SelectorOverrideStore()
