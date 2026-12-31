@@ -26,6 +26,7 @@ final class FieldTestModel: ObservableObject {
     @Published var passwordText = ""
     @Published var accessibleStores: [String] = []
     @Published var waitSetting: PWRWaitSetting = .oneSecond
+    @Published var signInLatched = false
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
@@ -135,19 +136,26 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "Signing in to PWR…"
         Task {
             await pwr.clearLatchForEditOrRetry()
-            let status = await pwr.signIn(login)
+            let status = await pwr.signIn(login, explicit: true)
+            signInLatched = await pwr.latched
             await refreshPWRStatus(status)
         }
     }
 
+    var canTryAgain: Bool {
+        PWRTryAgainGate(signedOut: signedOutGate.signedOut, latched: signInLatched).isAvailable
+    }
+
     func tryAgainPWR() {
+        guard canTryAgain else { return }
         Task {
             await pwr.clearLatchForEditOrRetry()
             guard let saved = credentials.load() else {
                 pwrStatus = "Enter the PWR username and password."
                 return
             }
-            let status = await pwr.signIn(saved)
+            let status = await pwr.signIn(saved, explicit: true)
+            signInLatched = await pwr.latched
             await refreshPWRStatus(status)
         }
     }
@@ -228,13 +236,14 @@ final class FieldTestModel: ObservableObject {
         salesLines = []
         accessibleStores = []
         lastReadLabel = "No read yet"
-        pwrStatus = "Signed out of PWR."
+        pwrStatus = "Signing out of PWR."
         Task {
             await pwr.signOut(onStillWaiting: { [weak self] in
                 await MainActor.run {
-                    self?.pwrStatus = "Waiting for PWR to finish..."
+                    self?.pwrStatus = PWRSignOutStatus.waiting
                 }
             })
+            pwrStatus = PWRSignOutStatus.signedOut
         }
     }
 
