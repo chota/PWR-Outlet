@@ -35,13 +35,4 @@ extension View {
     func keyboardDoneToolbar<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {
         modifier(KeyboardDoneToolbar(focused: focused))
     }
-
-    func dismissesKeyboardOnOutsideTap<Focus: Hashable>(_ focused: FocusState<Focus?>.Binding) -> some View {
-        simultaneousGesture(
-            TapGesture().onEnded {
-                focused.wrappedValue = nil
-                KeyboardDismiss.resign()
-            }
-        )
-    }
 }

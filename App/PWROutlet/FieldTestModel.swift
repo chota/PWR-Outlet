@@ -60,6 +60,20 @@ final class FieldTestModel: ObservableObject {
         diagnostics.write(category: "app", "ready")
         pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared, diagnostics: diagnostics)
         pickedStoreStore = DefaultsPickedStore()
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
+            try? credentials.forget()
+            usernameText = ""
+            passwordText = ""
+        }
+    }
+
+    static func forLaunch() -> FieldTestModel {
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-pwr-base-url"), args.indices.contains(index + 1),
+           let url = URL(string: args[index + 1]) {
+            return FieldTestModel(pwrBaseURL: url)
+        }
+        return FieldTestModel()
     }
 
     var effectiveStoreNumber: String? {
@@ -122,6 +136,7 @@ final class FieldTestModel: ObservableObject {
     }
 
     func signInPWR() {
+        diagnostics.write(category: "pwr", "Sign in tapped")
         guard signInGate.begin() else { return }
         signingIn = true
         let typedUser = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
