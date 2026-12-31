@@ -22,10 +22,13 @@ struct FieldTestRootView: View {
                 .accessibilityIdentifier("tab-tape")
             PrinterLabScreen(model: model)
                 .tabItem { Label("Lab", systemImage: "wrench") }
+                .accessibilityIdentifier("tab-lab")
             NetworkCheckScreen(model: model)
                 .tabItem { Label("Network", systemImage: "wifi") }
+                .accessibilityIdentifier("tab-network")
             ToolsScreen(model: model)
                 .tabItem { Label("Tools", systemImage: "gear") }
+                .accessibilityIdentifier("tab-tools")
             SettingsScreen(model: model)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .accessibilityIdentifier("tab-settings")

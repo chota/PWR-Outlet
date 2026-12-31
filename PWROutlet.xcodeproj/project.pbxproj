@@ -43,6 +43,7 @@
 		CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */; };
 		7DD77BEA4DA5E2C0DAD9679E /* SignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05DF3B7D87952F7929606718 /* SignInTapUITests.swift */; };
 		2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */; };
+		99C95EA0AA182B14CA744993 /* TabOpenUITestHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA3C4235657E038ED4CD9303 /* TabOpenUITestHelper.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -84,6 +85,7 @@
 		961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismissUITests.swift"; path = "Tests/PWROutletUITests/KeyboardDismissUITests.swift"; sourceTree = SOURCE_ROOT; };
 		05DF3B7D87952F7929606718 /* SignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SignInTapUITests.swift"; path = "Tests/PWROutletUITests/SignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
 		5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreSignInTapUITests.swift"; path = "Tests/PWROutletUITests/StoreSignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
+		BA3C4235657E038ED4CD9303 /* TabOpenUITestHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabOpenUITestHelper.swift"; path = "Tests/PWROutletUITests/TabOpenUITestHelper.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -169,6 +171,7 @@
 				961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */,
 				05DF3B7D87952F7929606718 /* SignInTapUITests.swift */,
 				5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */,
+				BA3C4235657E038ED4CD9303 /* TabOpenUITestHelper.swift */,
 			);
 			name = App;
 			sourceTree = "<group>";
@@ -369,6 +372,7 @@
 				CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */,
 				7DD77BEA4DA5E2C0DAD9679E /* SignInTapUITests.swift in Sources */,
 				2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */,
+				99C95EA0AA182B14CA744993 /* TabOpenUITestHelper.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

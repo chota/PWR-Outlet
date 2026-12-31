@@ -5,9 +5,8 @@ final class KeyboardDismissUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        let printers = app.tabBars.buttons["Printers"]
-        XCTAssertTrue(printers.waitForExistence(timeout: 8))
-        printers.tap()
+        XCTAssertTrue(app.tabBars.buttons["Store"].waitForExistence(timeout: 8))
+        TabOpenUITestHelper.open(app, label: "Printers", identifier: "tab-printers")
 
         let field = app.textFields["printer-port"].exists
             ? app.textFields["printer-port"]
@@ -26,9 +25,7 @@ final class KeyboardDismissUITests: XCTestCase {
         waitForExpectations(timeout: 5)
         XCTAssertEqual(app.keyboards.count, 0, "keyboard should be gone after Done")
 
-        let store = app.tabBars.buttons["Store"]
-        XCTAssertTrue(store.waitForExistence(timeout: 5))
-        store.tap()
+        TabOpenUITestHelper.open(app, label: "Store", identifier: "tab-store")
         XCTAssertTrue(
             app.navigationBars["Store"].waitForExistence(timeout: 5),
             "Store tab should open after the keyboard is dismissed"
