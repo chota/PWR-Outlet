@@ -29,14 +29,10 @@ final class ShakeReporterUITests: XCTestCase {
     }
 
     func testShakeInsideTapeSheetOpensReporter() {
-        let app = launchApp()
-        openTab(app, label: "Printers", identifier: "tab-printers")
-        let testPrint = app.buttons["printer-tape-only"]
-        XCTAssertTrue(testPrint.waitForExistence(timeout: 5))
-        testPrint.tap()
+        let app = launchApp(resetTape: true)
         openTab(app, label: "Tape", identifier: "tab-tape")
-        let entry = app.buttons["tape-entry"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Tape only test print should add a tape entry")
+        let entry = tapeEntryButton(app)
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "UI test launch should seed one tape entry")
         entry.tap()
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5), "Tape detail sheet should open")
         simulateShake(app)
@@ -44,14 +40,10 @@ final class ShakeReporterUITests: XCTestCase {
     }
 
     func testShakeInsideTapeShareSheetOpensReporter() {
-        let app = launchApp()
-        openTab(app, label: "Printers", identifier: "tab-printers")
-        let testPrint = app.buttons["printer-tape-only"]
-        XCTAssertTrue(testPrint.waitForExistence(timeout: 5))
-        testPrint.tap()
+        let app = launchApp(resetTape: true)
         openTab(app, label: "Tape", identifier: "tab-tape")
-        let entry = app.buttons["tape-entry"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Tape only test print should add a tape entry")
+        let entry = tapeEntryButton(app)
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "UI test launch should seed one tape entry")
         entry.tap()
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5), "Tape detail sheet should open")
         let share = app.buttons["tape-share-png"]
@@ -79,13 +71,24 @@ final class ShakeReporterUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
-    private func launchApp() -> XCUIApplication {
+    private func launchApp(resetTape: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-ui-testing", "-simulate-shake"]
+        if resetTape {
+            app.launchArguments.append("-uitest-reset-tape")
+        }
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Store"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["simulate-shake"].waitForExistence(timeout: 5))
         return app
+    }
+
+    private func tapeEntryButton(_ app: XCUIApplication) -> XCUIElement {
+        let seeded = app.buttons["tape-entry-uitest-tape-entry"]
+        if seeded.waitForExistence(timeout: 2) {
+            return seeded
+        }
+        return app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tape-entry-")).firstMatch
     }
 
     private func simulateShake(_ app: XCUIApplication) {

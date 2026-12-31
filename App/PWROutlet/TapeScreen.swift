@@ -24,7 +24,7 @@ struct TapeScreen: View {
                             }
                             .buttonStyle(.plain)
                             .id(entry.id)
-                            .accessibilityIdentifier("tape-entry")
+                            .accessibilityIdentifier("tape-entry-\(entry.id)")
                         }
                     }
                     .padding(.vertical, 8)

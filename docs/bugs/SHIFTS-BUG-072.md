@@ -22,6 +22,6 @@ A debug launch argument `-simulate-shake` shows a Simulate shake control that se
 
 ## Tests
 
-`ShakeReporterUITests` simulates a shake on Store, on Settings opened through More, inside the reporter sheet, inside the Tape detail sheet, inside the Tape PNG share sheet, and on Store with the keyboard up. Each case checks that the reporter is open and the app stays in the foreground.
+`ShakeReporterUITests` simulates a shake on Store, on Settings opened through More, inside the reporter sheet, inside the Tape detail sheet, inside the Tape PNG share sheet, and on Store with the keyboard up. Each case checks that the reporter is open and the app stays in the foreground. The Tape cases launch with `-uitest-reset-tape`, which clears leftover Simulator tape rows and seeds one synthetic entry. Each tape row uses `tape-entry-<id>`, and the test taps that seeded row.
 
 `ShakeDetectionTests` checks that `UIWindowScene` and a plain `UIResponder` do not respond to any `outlet` selector, and that the app window still handles `motionEnded`. It also checks that the presenter walks from the root to a presented sheet.
