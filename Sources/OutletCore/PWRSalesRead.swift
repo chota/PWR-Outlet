@@ -149,31 +149,27 @@ public actor PWRActionQueue {
         cancelRunning = false
     }
 
-    /// Sign out skips the spacing wait. Pending reads are cancelled. The
-    /// running action may finish, up to the 2 s cap. If it is still running
-    /// after the cap, it is asked to stop, and this method returns only after
-    /// that action has actually stopped.
-    public func signOut(stopRunningWork: (@Sendable () async -> Void)? = nil) async {
+    /// Sign out skips the spacing wait and cancels pending reads. The running
+    /// action is allowed to finish. The 2 s figure is soft: if it is still
+    /// running after 2 s, `onStillWaiting` is called and sign out keeps waiting
+    /// so logout never overlaps the running request.
+    public func signOut(
+        stopRunningWork: (@Sendable () async -> Void)? = nil,
+        onStillWaiting: (@Sendable () async -> Void)? = nil
+    ) async {
         signedOut = true
         epoch += 1
         let started = clock.now()
+        var toldWaiting = false
         while running {
             let elapsed = clock.now().timeIntervalSince(started) * 1000
-            if elapsed >= Double(Self.signOutStopCapMilliseconds) {
-                cancelRunning = true
-                break
+            if elapsed >= Double(Self.signOutStopCapMilliseconds), !toldWaiting {
+                toldWaiting = true
+                await onStillWaiting?()
             }
-            let remaining = Double(Self.signOutStopCapMilliseconds) - elapsed
-            await clock.sleep(milliseconds: min(20, max(1, Int(remaining.rounded(.up)))))
-        }
-        if running {
-            await stopRunningWork?()
-            cancelRunning = true
-        }
-        while running {
-            cancelRunning = true
             await clock.sleep(milliseconds: 20)
         }
+        _ = stopRunningWork
     }
 
     public func perform<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {

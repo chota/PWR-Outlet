@@ -6,7 +6,10 @@ import Combine
 final class FieldTestModel: ObservableObject {
     @Published var storeStatus = "Location has not been read yet."
     @Published var storeDetail = ""
-    @Published var overrideText = ""
+    @Published var pickedStore: String?
+    @Published var pwrSignedIn = false
+    @Published var suggestStoreFromLocation = false
+    @Published var locationRequestCount = 0
     @Published var printers: [SavedPrinter] = []
     @Published var discovered: [DiscoveredPrinter] = []
     @Published var printerMessage = ""
@@ -33,7 +36,9 @@ final class FieldTestModel: ObservableObject {
     private let sessionStore: FileStoreSessionStore
     private let credentials: PWRCredentialStoring
     private let pwr: PWRNativeSession
+    private let pickedStoreStore: PickedStoreStoring
     private var session = StoreSessionState()
+    private var signedOutGate = SignedOutGate()
     private var lastFix: StoreFixResult?
     private var sessionGate = PWRSessionGate()
 
@@ -48,10 +53,15 @@ final class FieldTestModel: ObservableObject {
         sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
         self.credentials = credentials
         pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared)
+        pickedStoreStore = DefaultsPickedStore()
     }
 
     var effectiveStoreNumber: String? {
-        session.effectiveStoreNumber
+        pickedStore
+    }
+
+    var canReadSales: Bool {
+        signedOutGate.canRead && !readingPWR && pickedStore != nil
     }
 
     func start() {
@@ -60,17 +70,24 @@ final class FieldTestModel: ObservableObject {
         if selectedPrinterID == nil {
             selectedPrinterID = printers.first?.id
         }
-        if let override = session.overrideStoreNumber {
-            overrideText = override
-        }
+        pickedStore = pickedStoreStore.load()
+        suggestStoreFromLocation = LocationSuggestSetting.load()
         if let saved = credentials.load() {
             usernameText = saved.username
             passwordText = ""
             pwrUserLabel = "Saved login \(PWRRedaction.maskedUser(saved.username))"
         }
         refreshCachedHeadline()
-        location.requestWhenInUse()
         applyWaitSetting(waitSetting)
+    }
+
+    func setSuggestStoreFromLocation(_ enabled: Bool) {
+        suggestStoreFromLocation = enabled
+        LocationSuggestSetting.save(enabled)
+        guard enabled else { return }
+        locationRequestCount += 1
+        location.requestWhenInUse()
+        findStore()
     }
 
     func findStore() {
@@ -83,20 +100,14 @@ final class FieldTestModel: ObservableObject {
         }
     }
 
-    func applyOverride() {
-        guard let number = StoreOverride.normalized(overrideText) else {
-            storeStatus = "Enter a store number."
-            return
-        }
-        Task { await refreshOverride(number) }
-    }
-
-    func clearOverride() {
-        session.overrideStoreNumber = nil
-        overrideText = ""
+    func pickStore(_ store: String) {
+        guard accessibleStores.contains(store) else { return }
+        pickedStore = store
+        pickedStoreStore.save(store)
+        session.overrideStoreNumber = store
         sessionStore.save(session)
-        refreshCachedHeadline()
-        findStore()
+        storeStatus = "Store \(store)"
+        relabelPrinters()
     }
 
     func applyWaitSetting(_ setting: PWRWaitSetting) {
@@ -105,8 +116,10 @@ final class FieldTestModel: ObservableObject {
     }
 
     func signInPWR() {
-        let username = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let password = passwordText
+        let typedUser = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let saved = credentials.load()
+        let username = typedUser.isEmpty ? (saved?.username ?? "") : typedUser
+        let password = passwordText.isEmpty ? (saved?.password ?? "") : passwordText
         guard !username.isEmpty, !password.isEmpty else {
             pwrStatus = "Enter the PWR username and password."
             return
@@ -149,13 +162,19 @@ final class FieldTestModel: ObservableObject {
         pwrUserLabel = "Not signed in"
         lastReadLabel = "No read yet"
         pwrStatus = "PWR login forgotten."
+        signedOutGate.markSignedOut()
+        pwrSignedIn = false
         Task { await pwr.forget() }
     }
 
     func readPWR() {
-        guard !readingPWR else { return }
+        guard canReadSales else { return }
+        guard signedOutGate.canRead else {
+            pwrStatus = "Sign in to PWR first."
+            return
+        }
         guard let expected = effectiveStoreNumber else {
-            pwrStatus = "Find a store or type a store number first."
+            pwrStatus = "Pick a store first."
             return
         }
         readingPWR = true
@@ -164,18 +183,8 @@ final class FieldTestModel: ObservableObject {
         Task {
             defer { readingPWR = false }
             if await pwr.signedIn == false {
-                if let saved = credentials.load() {
-                    let status = await pwr.signIn(saved)
-                    if status != .ok {
-                        guard sessionGate.apply(.signedOut, generation: generation) else { return }
-                        pwrStatus = status.plainMessage
-                        return
-                    }
-                    await refreshPWRStatus(status)
-                } else {
-                    pwrStatus = "Sign in to PWR first."
-                    return
-                }
+                pwrStatus = "Sign in to PWR first."
+                return
             }
             let result = await pwr.readSales(expectedStore: expected)
             let outcome: PWRReadOutcome
@@ -213,16 +222,27 @@ final class FieldTestModel: ObservableObject {
 
     func signOutPWR() {
         sessionGate.beginSignOut()
+        signedOutGate.markSignedOut()
+        pwrSignedIn = false
         liveSales = nil
         salesLines = []
         accessibleStores = []
         lastReadLabel = "No read yet"
         pwrStatus = "Signed out of PWR."
-        Task { await pwr.signOut() }
+        Task {
+            await pwr.signOut(onStillWaiting: { [weak self] in
+                await MainActor.run {
+                    self?.pwrStatus = "Waiting for PWR to finish..."
+                }
+            })
+        }
     }
 
     func useStoreForTesting(_ store: String) {
-        session.overrideStoreNumber = store
+        pickedStore = store
+        accessibleStores = [store]
+        signedOutGate.explicitSignIn()
+        pwrSignedIn = true
     }
 
     func startDiscovery() {
@@ -274,7 +294,7 @@ final class FieldTestModel: ObservableObject {
     }
 
     var canPrintStats: Bool {
-        PrintStatsGate.isEnabled(liveSales: liveSales)
+        signedOutGate.canPrintStats(liveSales: liveSales)
     }
 
     var printStatsButtonTitle: String {
@@ -306,11 +326,24 @@ final class FieldTestModel: ObservableObject {
     }
 
     private func refreshPWRStatus(_ status: PWRSessionStatus) async {
-        accessibleStores = await pwr.accessibleStores
+        accessibleStores = StorePick.choices(accessible: await pwr.accessibleStores)
         if status == .ok, let saved = credentials.load() {
+            signedOutGate.explicitSignIn()
+            pwrSignedIn = true
             pwrUserLabel = "Signed in as \(PWRRedaction.maskedUser(saved.username))"
             pwrStatus = "PWR is signed in."
+            if let picked = StorePick.preselect(
+                suggested: suggestStoreFromLocation ? session.cachedStore?.storeNumber : nil,
+                accessible: accessibleStores,
+                currentPick: pickedStore
+            ) {
+                pickStore(picked)
+            } else if let pickedStore, !accessibleStores.contains(pickedStore) {
+                self.pickedStore = nil
+                pickedStoreStore.save(nil)
+            }
         } else {
+            pwrSignedIn = false
             pwrStatus = status.plainMessage
         }
     }
@@ -392,7 +425,14 @@ final class FieldTestModel: ObservableObject {
                 session.cachedStore = profile
                 sessionStore.save(session)
                 applyFix(point: point, store: profile, usedOverride: false)
-                relabelPrinters()
+                if suggestStoreFromLocation,
+                   let suggested = StorePick.preselect(
+                    suggested: profile.storeNumber,
+                    accessible: accessibleStores,
+                    currentPick: pickedStore
+                   ) {
+                    pickStore(suggested)
+                }
             } catch let failure as StoreLookupFailure {
                 storeStatus = StoreLookupStatusText.message(for: failure)
             } catch {

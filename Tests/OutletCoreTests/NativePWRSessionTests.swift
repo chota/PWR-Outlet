@@ -71,7 +71,7 @@ final class NativePWRSessionTests: XCTestCase {
         let posts = server.requests.filter { $0.method == "POST" && $0.path == "/PWR/Login.aspx" }.count
         XCTAssertEqual(posts, 2)
         let relogins = await session.idleReloginCount
-        XCTAssertEqual(relogins, 1)
+        XCTAssertEqual(relogins, 0, "a successful read resets the idle re-login counter")
     }
 
     func testScopedReadsCarryStoreScopeAndPickStoreRowNotFirst() async throws {
@@ -92,7 +92,10 @@ final class NativePWRSessionTests: XCTestCase {
         XCTAssertEqual(read.1?.extremeDeliveries, "2")
         XCTAssertEqual(read.1?.avgLoad, "4.3")
         XCTAssertEqual(read.1?.asOfEastern, "3:49PM")
-        let scoped = server.requests.filter { $0.url.contains("sr_") || $0.url.contains("scopeCode=") || $0.body.contains("sr_2801") }
+        let scoped = server.requests.filter {
+            ($0.url.contains("sr_") || $0.url.contains("scopeCode=") || $0.body.contains("sr_2801"))
+                && !$0.url.contains("sr_selectmany")
+        }
         XCTAssertFalse(scoped.isEmpty)
         XCTAssertTrue(scoped.allSatisfy { $0.url.contains("sr_2801") || $0.body.contains("sr_2801") })
         XCTAssertFalse(server.requests.contains(where: { $0.url.contains("sr_2727") || $0.body.contains("sr_2727") }))
@@ -120,7 +123,7 @@ final class NativePWRSessionTests: XCTestCase {
         let signed = await session.signIn(Self.login)
         XCTAssertEqual(signed, .ok)
         let stores = await session.accessibleStores
-        XCTAssertEqual(stores, ["2801", "2727"])
+        XCTAssertEqual(stores, ["2727", "2801"])
         let read = await session.readSales(expectedStore: "2801")
         XCTAssertEqual(read.0, .ok)
         let scoped = await session.scopedRequestCount()
@@ -144,7 +147,7 @@ final class NativePWRSessionTests: XCTestCase {
 
     func testEmptyOrUnreadableStoreListStops() async throws {
         let empty = try FakePWRServer()
-        empty.storeListJSON = #"{"d":"[]"}"#
+        empty.storeListJSON = #"{"d":"{\"Data\":[]}"}"#
         defer { empty.stop() }
         let emptySession = await makeSession(empty)
         let emptyStatus = await emptySession.signIn(Self.login)
@@ -183,11 +186,43 @@ final class NativePWRSessionTests: XCTestCase {
         XCTAssertEqual(MemoryCredentialStore().accessibility, "kSecAttrAccessibleWhenUnlockedThisDeviceOnly")
     }
 
-    func testStoreAccessParserReadsScopeList() {
-        let data = Data(#"{"d":"[{\"ScopeCode\":\"sr_2801\",\"Name\":\"Store-2801\"},{\"ScopeCode\":\"area_1\",\"Name\":\"Area\"},{\"ScopeCode\":\"sr_2727\"}]"}"#.utf8)
-        XCTAssertEqual(PWRStoreAccess.parse(data), ["2801", "2727"])
+    func testStoreAccessParserReadsSelectorUniqueIDs() {
+        let data = Data(#"{"d":"{\"Data\":[{\"UNIQUEID\":\"sr_2801\"},{\"UNIQUEID\":\"sr_2727\"}]}"}"#.utf8)
+        XCTAssertEqual(PWRStoreAccess.parse(data), ["2727", "2801"])
         XCTAssertNil(PWRStoreAccess.parse(Data("nope".utf8)))
-        XCTAssertEqual(PWRStoreAccess.parse(Data(#"{"d":"[]"}"#.utf8)), [])
+        XCTAssertEqual(PWRStoreAccess.parse(Data(#"{"d":"{\"Data\":[]}"}"#.utf8)), [])
+    }
+
+    func testIdleReloginCounterResetsAfterSuccessfulRead() async throws {
+        let server = try FakePWRServer()
+        server.loggedOutOnce = true
+        defer { server.stop() }
+        let session = await makeSession(server)
+        let signedIn = await session.signIn(Self.login)
+        XCTAssertEqual(signedIn, .ok)
+        let first = await session.readSales(expectedStore: "2801")
+        XCTAssertEqual(first.0, .ok)
+        let afterFirst = await session.idleReloginCount
+        XCTAssertEqual(afterFirst, 0)
+        server.loggedOutOnce = true
+        server.resetLoggedOutFlag()
+        let second = await session.readSales(expectedStore: "2801")
+        XCTAssertEqual(second.0, .ok)
+        let posts = server.requests.filter { $0.method == "POST" && $0.path == "/PWR/Login.aspx" }.count
+        XCTAssertEqual(posts, 3)
+    }
+
+    func testPickedStoreIsUsedInScope() async throws {
+        let server = try FakePWRServer()
+        defer { server.stop() }
+        let session = await makeSession(server)
+        let signedIn = await session.signIn(Self.login)
+        XCTAssertEqual(signedIn, .ok)
+        let pick = MemoryPickedStore()
+        pick.save("2801")
+        let read = await session.readSales(expectedStore: pick.load()!)
+        XCTAssertEqual(read.0, .ok)
+        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("sr_2801") || $0.body.contains("sr_2801") }))
     }
 
     private func makeSession(_ server: FakePWRServer) async -> PWRNativeSession {

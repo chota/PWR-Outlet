@@ -46,6 +46,13 @@ struct SettingsScreen: View {
                         model.applyWaitSetting(setting)
                     }
                 }
+                Section("Location") {
+                    Toggle("Suggest store from location", isOn: Binding(
+                        get: { model.suggestStoreFromLocation },
+                        set: { model.setSuggestStoreFromLocation($0) }
+                    ))
+                    .accessibilityIdentifier("suggest-store-from-location")
+                }
                 Section("Stores this login can see") {
                     if model.accessibleStores.isEmpty {
                         Text("No store list yet.")

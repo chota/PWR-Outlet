@@ -55,30 +55,32 @@ final class SignOutQueueTests: XCTestCase {
         XCTAssertFalse(page.overlapped)
     }
 
-    func testSignOutStopsRunningActionWithinTwoSeconds() async throws {
+    func testSignOutKeepsWaitingPastTwoSecondsUntilActionFinishes() async throws {
         let queue = PWRActionQueue(clock: SystemPWRClock())
         let started = expectation(description: "running")
+        let release = AsyncFlag()
+        let waiting = AsyncFlag()
 
         async let running: String = queue.perform {
             started.fulfill()
-            while true {
-                try Task.checkCancellation()
-                try await Task.sleep(nanoseconds: 20_000_000)
-            }
+            await release.wait()
+            return "finished"
         }
         await fulfillment(of: [started], timeout: 2)
-        let before = Date()
-        await queue.signOut()
-        let elapsed = Date().timeIntervalSince(before)
-        XCTAssertLessThanOrEqual(elapsed, 2.3)
-        let stillRunning = await queue.isRunning
-        XCTAssertFalse(stillRunning)
-        do {
-            _ = try await running
-            XCTFail("running action should stop at the 2 s cap")
-        } catch {
-            XCTAssertTrue(error is PWRQueueError || error is CancellationError)
+        let signOutTask = Task {
+            await queue.signOut(onStillWaiting: { await waiting.open() })
         }
+        try await Task.sleep(nanoseconds: 2_100_000_000)
+        let sawWaiting = await waiting.isOpen
+        XCTAssertTrue(sawWaiting, "after 2 s sign out should report that it is still waiting")
+        let stillRunning = await queue.isRunning
+        XCTAssertTrue(stillRunning, "the running request must not be stopped at the soft cap")
+        await release.open()
+        let value = try await running
+        XCTAssertEqual(value, "finished")
+        await signOutTask.value
+        let finished = await queue.isRunning
+        XCTAssertFalse(finished)
     }
 
     func testReadsRefusedWhileSignedOut() async throws {
@@ -129,6 +131,7 @@ private final class RecordingClock: PWRClock, @unchecked Sendable {
 
 private actor AsyncFlag {
     private var opened = false
+    var isOpen: Bool { opened }
     func open() { opened = true }
     func wait() async {
         while !opened {
