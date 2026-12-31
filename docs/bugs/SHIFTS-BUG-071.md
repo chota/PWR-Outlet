@@ -25,3 +25,11 @@ On the phone, Sign in still did nothing. The diagnostics log showed the app laun
 The Form on Store, Settings, and Printers had a tap gesture on the whole form to dismiss the keyboard. On iOS 17 and 18 that gesture can take the tap that should have pressed a button in the form. If a field was focused, the first tap only closed the keyboard.
 
 The form-wide tap gesture is removed. Keyboard dismissal stays on scroll and on the Done toolbar. Sign in clears focus and starts sign-in in the same tap, and the diagnostics log records `Sign in tapped` before any field check. `SignInTapUITests` taps Sign in once on Store and on Settings while the username field is focused, first with empty fields and then with a dummy login pointed at no server.
+
+## Part E: store list 403, missing XHR headers and anti-forgery token
+
+After sign-in landed on MobileKeys.aspx, the store-list request returned 403 and the app said the store list could not be read.
+
+The store-list request did not send the headers PWR's own page sends: Accept, Content-Type, X-Requested-With, and RequestVerificationToken. The token comes from the landed page and stays in memory only.
+
+The store list, LogoutUser, and the grid callback now send those headers and the token. The store-list query stays `scopeCode=%22sr_selectmany%22`. If the token is missing after sign-in, the app loads the landed MobileKeys page once, then asks for the store list once. A 403 shows `PWR refused the store list request (403).` and the diagnostics log records the status code only. The token is not logged.

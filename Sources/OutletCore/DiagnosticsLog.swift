@@ -65,6 +65,8 @@ public enum PWRSignInCopy {
             return errorPage
         case .storeListUnavailable:
             return storeList
+        case .storeListRefused:
+            return "PWR refused the store list request (403)."
         case .readOnlyRefused:
             return readOnly
         case .unreadable(let reason):

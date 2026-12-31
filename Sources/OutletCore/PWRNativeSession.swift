@@ -48,6 +48,7 @@ public enum PWRSessionStatus: Equatable, Sendable {
     case pageError
     case storeNotVisible(String)
     case storeListUnavailable
+    case storeListRefused
     case latched
     case readOnlyRefused
     case unreadable(String)
@@ -72,6 +73,8 @@ public enum PWRSessionStatus: Equatable, Sendable {
             return "This PWR login can't see store \(store)"
         case .storeListUnavailable:
             return "The PWR store list could not be read."
+        case .storeListRefused:
+            return "PWR refused the store list request (403)."
         case .latched:
             return "PWR sign-in is stopped. Edit the login or tap Try again."
         case .readOnlyRefused:
@@ -260,8 +263,40 @@ public enum PWRFormParser {
     }
 }
 
+public enum PWRAntiForgery {
+    public static let accept = "application/json, text/javascript, */*; q=0.01"
+    public static let jsonContentType = "application/json; charset=utf-8"
+
+    /// Token from id=PwrCSRFToken text/value, or hidden input __RequestVerificationToken. Memory only.
+    public static func token(in html: String) -> String? {
+        if let element = firstMatch(html, pattern: #"id\s*=\s*[\"']PwrCSRFToken[\"'][^>]*value\s*=\s*[\"']([^\"']+)[\"']"#) {
+            return element
+        }
+        if let text = firstMatch(html, pattern: #"id\s*=\s*[\"']PwrCSRFToken[\"'][^>]*>\s*([^<\s]+)\s*<"#) {
+            return text
+        }
+        if let hidden = firstMatch(html, pattern: #"name\s*=\s*[\"']__RequestVerificationToken[\"'][^>]*value\s*=\s*[\"']([^\"']+)[\"']"#) {
+            return hidden
+        }
+        return firstMatch(html, pattern: #"value\s*=\s*[\"']([^\"']+)[\"'][^>]*name\s*=\s*[\"']__RequestVerificationToken[\"']"#)
+    }
+
+    private static func firstMatch(_ html: String, pattern: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        guard let match = regex.firstMatch(in: html, options: [], range: range),
+              match.numberOfRanges > 1,
+              let valueRange = Range(match.range(at: 1), in: html)
+        else { return nil }
+        let value = String(html[valueRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+}
+
 public enum PWRStoreAccess {
-    public static let selectorPath = "/PWR/MobileJS/MobileJSWebService.asmx/GetPwrSpaPopupSelectionDataJSON?scopeCode=%22sr_selectmany%22"
+    public static let selectorPath = "/PWR/MobileJS/MobileJSWebService.asmx/GetPwrSpaPopupSelectionDataJSON"
+    public static let selectorQuery = "scopeCode=%22sr_selectmany%22"
+    public static let selectorRequest = selectorPath + "?" + selectorQuery
 
     /// Decode the body as JSON, decode `d` again, then read Data[].UNIQUEID values of the form sr_<store>.
     /// A malformed row makes the whole list unreadable. An empty list is readable but not allowed.
@@ -513,6 +548,8 @@ public actor PWRNativeSession {
     private var login: PWRLogin?
     private var hiddenFieldsHTML = ""
     private var generation = 0
+    private var antiForgeryToken: String?
+    private var lastPageURL: URL?
 
     public init(
         baseURL: URL,
@@ -564,6 +601,11 @@ public actor PWRNativeSession {
                 return status
             }
             signedIn = true
+            rememberPage(landed)
+            if antiForgeryToken == nil {
+                let shell = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1")
+                rememberPage(shell)
+            }
             let listStatus = await loadAccessibleStores()
             if listStatus != .ok {
                 signedIn = false
@@ -650,10 +692,23 @@ public actor PWRNativeSession {
         lastSales = nil
         accessibleStores = []
         signedIn = false
+        let token = antiForgeryToken
+        let referer = lastPageURL
+        antiForgeryToken = nil
+        lastPageURL = nil
         await queue.signOut(onStillWaiting: onStillWaiting)
         session.invalidateAndCancel()
         session = Self.makeSession()
-        _ = try? await rawRequest(method: "POST", path: "/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser", body: Data("{}".utf8), contentType: "application/json; charset=utf-8", record: true)
+        _ = try? await rawRequest(
+            method: "POST",
+            path: "/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser",
+            body: Data("{}".utf8),
+            contentType: PWRAntiForgery.jsonContentType,
+            record: true,
+            xhr: true,
+            token: token,
+            referer: referer
+        )
         _ = try? await rawRequest(method: "GET", path: "/PWR/Logout.aspx", body: nil, contentType: nil, record: true)
     }
 
@@ -685,7 +740,12 @@ public actor PWRNativeSession {
 
     private func loadAccessibleStores() async -> PWRSessionStatus {
         do {
-            let response = try await get(path: PWRStoreAccess.selectorPath)
+            let response = try await get(path: PWRStoreAccess.selectorRequest, xhr: true)
+            if response.status == 403 {
+                accessibleStores = []
+                diagnostics?.write(category: "pwr", "store list status 403")
+                return .storeListRefused
+            }
             guard let stores = PWRStoreAccess.parse(response.data), PWRStoreAccess.allows(stores.first ?? "", in: stores) else {
                 accessibleStores = []
                 return .storeListUnavailable
@@ -698,11 +758,18 @@ public actor PWRNativeSession {
         }
     }
 
+    private func rememberPage(_ response: HTTPText) {
+        lastPageURL = response.url
+        if let token = PWRAntiForgery.token(in: response.body) {
+            antiForgeryToken = token
+        }
+    }
+
     private func readSalesOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRSalesValues?) {
         do {
             let scope = "sr_\(expectedStore)"
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let report = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=868&dashID=41&scopeCode=\(scope)&dateOptionName=RealTime")
+            let report = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=868&dashID=41&scopeCode=\(scope)&dateOptionName=RealTime", xhr: true)
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let reportKind = classifyBody(report)
             if reportKind != .ok {
@@ -716,6 +783,7 @@ public actor PWRNativeSession {
 
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let page = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1&scopeCode=\(scope)")
+            rememberPage(page)
             let fields = PWRFormParser.hiddenFields(in: page.body)
             var bodyFields = fields
             bodyFields.append(("scopeCode", scope))
@@ -725,7 +793,8 @@ public actor PWRNativeSession {
             let grid = try await post(
                 path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
                 body: body,
-                contentType: "application/x-www-form-urlencoded"
+                contentType: "application/x-www-form-urlencoded",
+                xhr: true
             )
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let gridKind = PWRPageClassifier.classify(grid.body)
@@ -786,15 +855,17 @@ public actor PWRNativeSession {
         var url: URL
     }
 
-    private func get(path: String) async throws -> HTTPText {
-        try await send(method: "GET", path: path, body: nil, contentType: nil)
+    private func get(path: String, xhr: Bool = false) async throws -> HTTPText {
+        let response = try await send(method: "GET", path: path, body: nil, contentType: xhr ? PWRAntiForgery.jsonContentType : nil, xhr: xhr)
+        if !xhr { rememberPage(response) }
+        return response
     }
 
-    private func post(path: String, body: Data, contentType: String) async throws -> HTTPText {
-        try await send(method: "POST", path: path, body: body, contentType: contentType)
+    private func post(path: String, body: Data, contentType: String, xhr: Bool = false) async throws -> HTTPText {
+        try await send(method: "POST", path: path, body: body, contentType: contentType, xhr: xhr)
     }
 
-    private func send(method: String, path: String, body: Data?, contentType: String?) async throws -> HTTPText {
+    private func send(method: String, path: String, body: Data?, contentType: String?, xhr: Bool = false) async throws -> HTTPText {
         if userSignedOut { throw PWRSessionStatus.loggedOut }
         let started = generation
         return try await queue.perform {
@@ -803,12 +874,21 @@ public actor PWRNativeSession {
             if signedOut || started != current {
                 throw PWRSessionStatus.loggedOut
             }
-            return try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true)
+            return try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true, xhr: xhr)
         }
     }
 
-    private func rawRequest(method: String, path: String, body: Data?, contentType: String?, record: Bool) async throws -> HTTPText {
-        guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
+    private func rawRequest(
+        method: String,
+        path: String,
+        body: Data?,
+        contentType: String?,
+        record: Bool,
+        xhr: Bool = false,
+        token: String? = nil,
+        referer: URL? = nil
+    ) async throws -> HTTPText {
+        guard let url = Self.makeURL(path: path, baseURL: baseURL) else {
             throw PWRSessionStatus.unreadable("Bad PWR URL")
         }
         guard PWRFirewall.allows(method: method, url: url) else {
@@ -820,6 +900,16 @@ public actor PWRNativeSession {
         request.timeoutInterval = requestTimeout
         if let contentType {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        }
+        if xhr {
+            request.setValue(PWRAntiForgery.accept, forHTTPHeaderField: "Accept")
+            request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+            if let token = token ?? antiForgeryToken {
+                request.setValue(token, forHTTPHeaderField: "RequestVerificationToken")
+            }
+            if let referer = referer ?? lastPageURL {
+                request.setValue(referer.absoluteString, forHTTPHeaderField: "Referer")
+            }
         }
         if record {
             requests.append(PWRRecordedRequest(method: method, url: url.absoluteString))
@@ -835,6 +925,19 @@ public actor PWRNativeSession {
         }
         let text = String(data: data, encoding: .utf8) ?? ""
         return HTTPText(data: data, body: text, status: status, url: finalURL)
+    }
+
+    /// Keep a query that is already percent-encoded. URL(string:) can drop or re-encode the quotes.
+    static func makeURL(path: String, baseURL: URL) -> URL? {
+        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
+        if let mark = path.firstIndex(of: "?") {
+            components.percentEncodedPath = String(path[..<mark])
+            components.percentEncodedQuery = String(path[path.index(after: mark)...])
+        } else {
+            components.percentEncodedPath = path
+            components.percentEncodedQuery = nil
+        }
+        return components.url
     }
 }
 
