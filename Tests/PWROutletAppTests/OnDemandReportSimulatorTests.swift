@@ -61,7 +61,7 @@ final class FakeReportSession: PWRReportSession, @unchecked Sendable {
     func reportSignedIn() async -> Bool { true }
     func reportAccessibleStores() async -> [String] { ["2801"] }
 
-    func readKeysSummary(expectedStore: String, scope: KeysDateScope) async -> KeysReadOutcome {
+    func readKeysSummary(expectedStore: String, scope: KeysDateScope, day: Date) async -> KeysReadOutcome {
         if delayMilliseconds > 0 {
             try? await Task.sleep(nanoseconds: UInt64(delayMilliseconds) * 1_000_000)
         }
@@ -79,7 +79,7 @@ final class FakeReportSession: PWRReportSession, @unchecked Sendable {
         )
     }
 
-    func readLoadAndGo(expectedStore: String, scope: KeysDateScope) async -> KeysReadOutcome {
+    func readLoadAndGo(expectedStore: String, scope: KeysDateScope, day: Date) async -> KeysReadOutcome {
         .loadAndGo(LoadAndGoFooters(store: expectedStore, actualInsiders: "10", actualDrivers: "10"))
     }
 }

@@ -17,8 +17,8 @@ public enum KeysReadOutcome: Equatable, Sendable {
 public protocol PWRReportSession: Sendable {
     func reportSignedIn() async -> Bool
     func reportAccessibleStores() async -> [String]
-    func readKeysSummary(expectedStore: String, scope: KeysDateScope) async -> KeysReadOutcome
-    func readLoadAndGo(expectedStore: String, scope: KeysDateScope) async -> KeysReadOutcome
+    func readKeysSummary(expectedStore: String, scope: KeysDateScope, day: Date) async -> KeysReadOutcome
+    func readLoadAndGo(expectedStore: String, scope: KeysDateScope, day: Date) async -> KeysReadOutcome
 }
 
 extension PWRNativeSession: PWRReportSession {
@@ -26,9 +26,12 @@ extension PWRNativeSession: PWRReportSession {
 
     public func reportAccessibleStores() async -> [String] { accessibleStores }
 
-    public func readKeysSummary(expectedStore: String, scope: KeysDateScope) async -> KeysReadOutcome {
-        await readKeys(expectedStore: expectedStore, scope: scope, report: 4) { html, store in
+    public func readKeysSummary(expectedStore: String, scope: KeysDateScope, day: Date) async -> KeysReadOutcome {
+        await readKeys(expectedStore: expectedStore, scope: scope, report: 4, day: day) { html, store in
             if let row = KeysReportParse.summaryRow(from: html, expectedStore: store) {
+                if KeysReportParse.metricCellsAreEmpty(row) {
+                    return .failed("no data for this day")
+                }
                 return .summary(row)
             }
             if let shown = KeysReportParse.shownStore(from: html) {
@@ -38,8 +41,8 @@ extension PWRNativeSession: PWRReportSession {
         }
     }
 
-    public func readLoadAndGo(expectedStore: String, scope: KeysDateScope) async -> KeysReadOutcome {
-        await readKeys(expectedStore: expectedStore, scope: scope, report: 710) { html, store in
+    public func readLoadAndGo(expectedStore: String, scope: KeysDateScope, day: Date) async -> KeysReadOutcome {
+        await readKeys(expectedStore: expectedStore, scope: scope, report: 710, day: day) { html, store in
             if let shown = KeysReportParse.shownStore(from: html), shown != store {
                 return .mismatch(shown: shown, expected: store)
             }
@@ -54,6 +57,7 @@ extension PWRNativeSession: PWRReportSession {
         expectedStore: String,
         scope: KeysDateScope,
         report: Int,
+        day: Date,
         parse: (String, String) -> KeysReadOutcome
     ) async -> KeysReadOutcome {
         let started = generation
@@ -63,10 +67,10 @@ extension PWRNativeSession: PWRReportSession {
         guard !accessibleStores.isEmpty else { return .storeListUnavailable }
         guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else { return .storeNotVisible(expectedStore) }
 
-        let first = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, generation: started, parse: parse)
+        let first = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, day: day, generation: started, parse: parse)
         if userSignedOut || generation != started { return .signedOut }
         if case .mismatch = first {
-            let retry = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, generation: started, parse: parse)
+            let retry = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, day: day, generation: started, parse: parse)
             if userSignedOut || generation != started { return .signedOut }
             if case .mismatch(let shown, let expected) = retry {
                 return .mismatch(shown: shown, expected: expected)
@@ -84,21 +88,22 @@ extension PWRNativeSession: PWRReportSession {
         expectedStore: String,
         scope: KeysDateScope,
         report: Int,
+        day: Date,
         generation started: Int,
         parse: (String, String) -> KeysReadOutcome
     ) async -> KeysReadOutcome {
         do {
             if userSignedOut || started != generation { return .signedOut }
             let reportName = report == 710 ? "Load and Go" : "Keys Summary"
-            let day = scope.dayLabel
+            let dayLabel = scope.dayLabel
             let query = keysQuery(store: expectedStore, scope: scope, report: report)
             let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2&\(query)"
             let page = try await keysGet(path: pagePath)
             rememberPage(page)
-            noteKeys("\(reportName) \(day) page status \(page.status)")
+            noteKeys("\(reportName) \(dayLabel) page status \(page.status)")
             if userSignedOut || started != generation { return .signedOut }
             if page.status != 200 {
-                return .failed("PWR returned an error for \(reportName), day \(day), status \(page.status)")
+                return .failed("PWR error \(page.status) on page")
             }
             let pageKind = PWRPageClassifier.classify(page.body)
             if pageKind != .ok {
@@ -117,7 +122,7 @@ extension PWRNativeSession: PWRReportSession {
                 bodyFields.append(("customDateEnd", stamp))
             }
             bodyFields.append(("__CALLBACKPARAM", "c0:"))
-            let body = Data(bodyFields.map { "\($0.0)=\($0.1)" }.joined(separator: "&").utf8)
+            let body = PWRFormParser.formBody(bodyFields)
             if userSignedOut || started != generation { return .signedOut }
             let grid = try await keysPost(
                 path: "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2",
@@ -125,21 +130,28 @@ extension PWRNativeSession: PWRReportSession {
             )
             if userSignedOut || started != generation { return .signedOut }
             let inspect = KeysReportParse.gridInspect(grid.body, expectedStore: expectedStore)
+            let pageDate = KeysReportParse.selectedDateOption(in: page.body)
+            let selected = pageDate == "none" ? inspect.selectedDate : pageDate
+            let shown = KeysReportParse.shownDateLabel(in: grid.body) ?? KeysReportParse.shownDateLabel(in: page.body) ?? "none"
+            let fieldNames = bodyFields.map(\.0).joined(separator: ",")
             noteKeys(
-                "\(reportName) \(day) grid status \(grid.status) bytes \(inspect.bytes) callback \(inspect.looksLikeCallback ? "yes" : "no") rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") date \(inspect.selectedDate)"
+                "\(reportName) requested \(ReportCalendar.pwrDate(day)) selected \(selected) range \(shown) fields \(fieldNames) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") grid status \(grid.status)"
             )
             if grid.status != 200 {
-                return .failed("PWR returned an error for \(reportName), day \(day), status \(grid.status)")
+                return .failed("PWR error \(grid.status) on grid")
             }
             let gridKind = PWRPageClassifier.classify(grid.body)
             if gridKind != .ok {
                 return mapKind(gridKind)
             }
+            if shown != "none", !KeysReportParse.shownDatesMatch(label: shown, scope: scope, day: day) {
+                return .failed("PWR returned a different day")
+            }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
             let parsed = parse(grid.body, expectedStore)
             if case .unreadable = parsed {
-                return .failed("PWR returned no store row for \(reportName), day \(day)")
+                return .failed("PWR returned no store row")
             }
             return parsed
         } catch let status as PWRSessionStatus {

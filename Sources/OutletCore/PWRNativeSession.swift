@@ -150,6 +150,14 @@ public enum PWRFormParser {
         return Data(encoded.utf8)
     }
 
+    /// `application/x-www-form-urlencoded`: percent-encode every name and value.
+    public static func formBody(_ fields: [(String, String)]) -> Data {
+        let encoded = fields.map { name, value in
+            "\(formEscape(name))=\(formEscape(value))"
+        }.joined(separator: "&")
+        return Data(encoded.utf8)
+    }
+
     public static func formAction(in html: String, pageURL: URL, baseURL: URL, fallback: String) -> String {
         let pattern = #"<form\b([^>]*)>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return fallback }
@@ -269,6 +277,12 @@ public enum PWRFormParser {
     private static func escape(_ value: String) -> String {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    private static func formEscape(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 }

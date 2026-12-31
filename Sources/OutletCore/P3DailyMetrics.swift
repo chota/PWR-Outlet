@@ -9,6 +9,7 @@ public struct P3SectionValues: Equatable, Sendable {
     public var wait: Double?
     public var club: Double?
     public var singles: Double?
+    public var failureReason: String?
 
     public init(
         labelDate: Date? = nil,
@@ -18,7 +19,8 @@ public struct P3SectionValues: Equatable, Sendable {
         load: Double? = nil,
         wait: Double? = nil,
         club: Double? = nil,
-        singles: Double? = nil
+        singles: Double? = nil,
+        failureReason: String? = nil
     ) {
         self.labelDate = labelDate
         self.rangeText = rangeText
@@ -28,6 +30,7 @@ public struct P3SectionValues: Equatable, Sendable {
         self.wait = wait
         self.club = club
         self.singles = singles
+        self.failureReason = failureReason
     }
 
     public static func from(row: KeysSummaryRow, date: Date?) -> P3SectionValues {
@@ -119,7 +122,10 @@ public struct P3DailyMetrics: Equatable, Sendable {
     }
 
     private func metricLines(_ section: P3SectionValues) -> [String] {
-        [
+        if let reason = section.failureReason {
+            return ["❗ \(reason)"]
+        }
+        return [
             metricLine("Ext", section.ext, unit: "%", miss: { $0 >= 25 }),
             metricLine("Load", section.load, unit: "m", miss: { $0 >= 8 }),
             metricLine("Wait", section.wait, unit: "m", miss: { $0 >= 6 }),

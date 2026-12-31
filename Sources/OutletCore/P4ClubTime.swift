@@ -30,9 +30,7 @@ public struct P4ClubTimeReport: Equatable, Sendable {
         if hasUnreadable {
             lines.append("? = day in, value unreadable.")
         }
-        if !failedDays.isEmpty {
-            lines.append("Failed days: \(failedDays.joined(separator: ", ")).")
-        }
+        lines.append(contentsOf: failedDays)
         lines.append("Latest PWR day: \(ReportCalendar.shortDay(latest)).")
         return lines
     }

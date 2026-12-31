@@ -212,6 +212,73 @@ public enum KeysReportParse {
         return "none"
     }
 
+    public static func metricCellsAreEmpty(_ row: KeysSummaryRow) -> Bool {
+        let values = [row.extPct, row.avgLoad, row.avgWait, row.clubTime, row.singlesPct]
+        return values.allSatisfy { value in
+            guard let value else { return true }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty || trimmed == "-" || trimmed == "–" || trimmed == "—"
+        }
+    }
+
+    /// Dates only. Nil means the page showed no date range or as-of label.
+    public static func shownDateLabel(in html: String) -> String? {
+        let text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        let patterns = [
+            #"\d{1,2}/\d{1,2}/\d{4}\s*[–-]\s*\d{1,2}/\d{1,2}/\d{4}"#,
+            #"\d{1,2}/\d{1,2}\s*[–-]\s*\d{1,2}/\d{1,2}"#,
+            #"\d{1,2}/\d{1,2}/\d{4}"#,
+        ]
+        for pattern in patterns {
+            if let match = text.range(of: pattern, options: .regularExpression) {
+                return String(text[match]).replacingOccurrences(of: " ", with: "")
+            }
+        }
+        return nil
+    }
+
+    public static func shownDatesMatch(label: String, scope: KeysDateScope, day: Date) -> Bool {
+        let shown = dates(in: label, year: ReportCalendar.calendar.component(.year, from: day))
+        guard !shown.isEmpty else { return true }
+        switch scope {
+        case .latestDate, .custom:
+            return shown.allSatisfy { sameDay($0, day) } || (shown.count == 1 && sameDay(shown[0], day))
+        case .weekToDate:
+            let monday = ReportCalendar.mondayOfWeek(containing: day)
+            guard let first = shown.first, let last = shown.last else { return false }
+            return sameDay(first, monday) && sameDay(last, day)
+        case .periodWeeksToDate:
+            guard let last = shown.last else { return false }
+            return ReportCalendar.startOfDay(last) <= ReportCalendar.startOfDay(day)
+        }
+    }
+
+    private static func dates(in label: String, year: Int) -> [Date] {
+        let pattern = #"(\d{1,2})/(\d{1,2})(?:/(\d{4}))?"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(label.startIndex..<label.endIndex, in: label)
+        return regex.matches(in: label, options: [], range: range).compactMap { match in
+            guard let monthRange = Range(match.range(at: 1), in: label),
+                  let dayRange = Range(match.range(at: 2), in: label),
+                  let month = Int(label[monthRange]),
+                  let day = Int(label[dayRange])
+            else { return nil }
+            var parts = DateComponents()
+            parts.month = month
+            parts.day = day
+            if match.range(at: 3).location != NSNotFound, let yearRange = Range(match.range(at: 3), in: label) {
+                parts.year = Int(label[yearRange])
+            } else {
+                parts.year = year
+            }
+            return ReportCalendar.calendar.date(from: parts)
+        }
+    }
+
+    private static func sameDay(_ left: Date, _ right: Date) -> Bool {
+        ReportCalendar.isoDate(left) == ReportCalendar.isoDate(right)
+    }
+
     public static func gridInspect(_ html: String, expectedStore: String) -> KeysGridInspect {
         let grid = DXGrid.parse(html)
         let storeIndex = grid.headers.firstIndex(of: "Store")

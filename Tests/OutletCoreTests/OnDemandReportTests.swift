@@ -185,7 +185,8 @@ final class OnDemandReportTests: XCTestCase {
     func testMissingDayPrintsQuestionMark() async throws {
         let server = try FakePWRServer()
         server.keysSummaryHTML = { request in
-            if request.contains("12/28/2026") {
+            let decoded = request.replacingOccurrences(of: "%2F", with: "/")
+            if decoded.contains("12/28/2026") {
                 return KeysFixturePages.keysSummary(store: "2801", wait: "")
             }
             return KeysFixturePages.keysSummary(store: "2801")
@@ -402,14 +403,14 @@ final class OnDemandReportTests: XCTestCase {
         guard case .failed(let reason) = outcome else {
             return XCTFail("expected error, got \(outcome)")
         }
-        XCTAssertTrue(reason.contains("no store row"))
-        XCTAssertTrue(reason.contains("Keys Summary"))
+        XCTAssertEqual(reason, "Mon 12/28: PWR returned no store row")
     }
 
     func testPartialClubTimeMarksFailedDays() async throws {
         let server = try FakePWRServer()
         server.keysSummaryHTML = { request in
-            if request.contains("12/28/2026") || request.contains("customDateBegin=12/28/2026") {
+            let decoded = request.replacingOccurrences(of: "%2F", with: "/")
+            if decoded.contains("12/28/2026") || decoded.contains("customDateBegin=12/28/2026") {
                 return "<table><tr><td class=\"dxgvHeader\">Store</td></tr></table>"
             }
             return KeysFixturePages.keysSummary(store: "2801")
@@ -427,8 +428,152 @@ final class OnDemandReportTests: XCTestCase {
         guard case .clubTime(let report) = outcome else {
             return XCTFail("expected club time, got \(outcome)")
         }
-        XCTAssertFalse(report.failedDays.isEmpty)
-        XCTAssertTrue(report.footerLines.contains(where: { $0.hasPrefix("Failed days:") }))
+        XCTAssertEqual(report.failedDays, ["Mon 12/28: PWR returned no store row"])
+        XCTAssertTrue(report.footerLines.contains("Mon 12/28: PWR returned no store row"))
+    }
+
+    func testMobileKeysPage500ShowsPlainError() async throws {
+        let server = try FakePWRServer()
+        server.keysPageStatus500 = true
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        XCTAssertEqual(outcome, .failed("Mon 12/28: PWR error 500 on page"))
+    }
+
+    func testGridPost500ShowsPlainError() async throws {
+        let server = try FakePWRServer()
+        server.keysGridStatus500 = true
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        XCTAssertEqual(outcome, .failed("Mon 12/28: PWR error 500 on grid"))
+    }
+
+    func testEmptyDayStoreRowFailsWithNoData() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { _ in
+            KeysFixturePages.keysSummary(store: "2801", singles: "", ext: "", load: "", wait: "", club: "")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        XCTAssertEqual(outcome, .failed("Mon 12/28: no data for this day"))
+    }
+
+    func testPartialWeekShowsAReasonPerFailedDay() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            let decoded = request.replacingOccurrences(of: "%2F", with: "/")
+            if decoded.contains("12/28/2026") {
+                return KeysFixturePages.keysSummary(store: "2801", singles: "-", ext: "-", load: "-", wait: "-", club: "-")
+            }
+            if decoded.contains("12/29/2026") {
+                return "<table><tr><td class=\"dxgvHeader\">Store</td></tr></table>"
+            }
+            return KeysFixturePages.keysSummary(store: "2801")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        XCTAssertEqual(report.failedDays, [
+            "Mon 12/28: no data for this day",
+            "Tue 12/29: PWR returned no store row",
+        ])
+        XCTAssertTrue(report.footerLines.contains("Mon 12/28: no data for this day"))
+        XCTAssertTrue(report.footerLines.contains("Tue 12/29: PWR returned no store row"))
+    }
+
+    func testWrongDayGridIsRejected() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { _ in
+            KeysFixturePages.keysSummary(store: "2801", range: "12/01/2026")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        XCTAssertEqual(outcome, .failed("Mon 12/28: PWR returned a different day"))
+    }
+
+    func testClubTimeFooterLinesDoNotOverlap() throws {
+        var report = P4ClubTimeReport.build(store: "2801", latest: ReportCalendar.parseISODate("2027-01-05")!, days: [:])
+        report.failedDays = [
+            "Mon 12/28: PWR error 500 on grid",
+            "Tue 12/29: no data for this day",
+            "Wed 12/30: PWR returned a different day",
+        ]
+        let rendered = try P4ClubTimeRenderer.render(report, widthDots: 576)
+        let footer = report.footerLines.compactMap { line in rendered.layout.first(where: { $0.source == line }) }
+        XCTAssertEqual(footer.count, report.footerLines.count)
+        for index in 1..<footer.count {
+            XCTAssertLessThan(footer[index - 1].inkMaxY, footer[index].inkMinY, "\(footer[index - 1].source) overlaps \(footer[index].source)")
+        }
+        XCTAssertLessThanOrEqual(footer.last!.inkMaxY, rendered.height)
+    }
+
+    func testPartialDailyMetricsShowsTheSectionReason() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            if request.contains("WeekToDate") || request.contains("Week%20to%20Date") {
+                return KeysFixturePages.keysSummary(store: "2801", singles: "", ext: "", load: "", wait: "", club: "")
+            }
+            return KeysFixturePages.keysSummary(store: "2801")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .dailyMetrics, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        guard case .dailyMetrics(let report) = outcome else {
+            return XCTFail("expected daily metrics, got \(outcome)")
+        }
+        let text = report.lines().joined(separator: "\n")
+        XCTAssertTrue(text.contains("❗ no data for this day"))
+        XCTAssertFalse(text.contains("couldn't read"))
+    }
+
+    func testKeysPostBodyIsFormEncodedAndDiagnosticsStayPrivate() async throws {
+        let server = try FakePWRServer()
+        defer { server.stop() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let log = DiagnosticsLog(directory: folder)
+        let queue = PWRActionQueue(clock: ImmediateReportClock())
+        await queue.setWait(.off)
+        let session = PWRNativeSession(baseURL: server.baseURL, queue: queue, diagnostics: log)
+        let signedIn = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
+        XCTAssertEqual(signedIn, .ok)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        guard case .clubTime = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        let posts = server.requests.filter { $0.method == "POST" && $0.url.contains("RPT=4") }
+        XCTAssertFalse(posts.isEmpty)
+        XCTAssertTrue(posts.contains(where: { $0.body.contains("date-selection=Latest%20Date") }))
+        XCTAssertTrue(posts.contains(where: { $0.body.contains("customDateBegin=12%2F28%2F2026") }))
+        XCTAssertFalse(posts.contains(where: { $0.body.contains("date-selection=Latest Date") }))
+        let diagnostics = log.contents()
+        XCTAssertTrue(diagnostics.contains("requested 12/28/2026"))
+        XCTAssertTrue(diagnostics.contains("fields "))
+        XCTAssertTrue(diagnostics.contains("date-selection"))
+        XCTAssertTrue(diagnostics.contains("rows "))
+        XCTAssertFalse(diagnostics.contains("csrf-fixture-token"))
+        XCTAssertFalse(diagnostics.contains("$1,000"))
+        XCTAssertFalse(diagnostics.contains("fixture-pass"))
     }
 
     func testPrintPathEncodesPreviewBitmap() throws {

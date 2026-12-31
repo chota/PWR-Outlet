@@ -149,10 +149,11 @@ enum KeysFixturePages {
         if request.contains("LatestDate") {
             return "2027-01-08"
         }
-        guard let range = request.range(of: #"customDateBegin=(\d{2})/(\d{2})/(\d{4})"#, options: .regularExpression) else {
+        let decoded = request.replacingOccurrences(of: "%2F", with: "/").replacingOccurrences(of: "%2f", with: "/")
+        guard let range = decoded.range(of: #"customDateBegin=(\d{2})/(\d{2})/(\d{4})"#, options: .regularExpression) else {
             return nil
         }
-        let stamp = String(request[range]).replacingOccurrences(of: "customDateBegin=", with: "")
+        let stamp = String(decoded[range]).replacingOccurrences(of: "customDateBegin=", with: "")
         let bits = stamp.split(separator: "/")
         guard bits.count == 3 else { return nil }
         return "\(bits[2])-\(bits[0])-\(bits[1])"

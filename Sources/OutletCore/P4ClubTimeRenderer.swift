@@ -3,7 +3,8 @@ import Foundation
 public enum P4ClubTimeRenderer {
     public static func render(_ report: P4ClubTimeReport, widthDots: Int) throws -> RenderedReceipt {
         let width = try ReceiptWidth.validate(widthDots)
-        let height = ReportScale.px(1358, width: width)
+        let extraFooter = max(0, report.footerLines.count - 5)
+        let height = ReportScale.px(extraFooter == 0 ? 1358 : 1358 + extraFooter * 26 + 12, width: width)
         let canvas = try ReportCanvas(width: width, height: max(height, 400), fontPx: ReportScale.font(22, width: width))
         var layout: [LaidOutLine] = []
 
@@ -21,9 +22,8 @@ public enum P4ClubTimeRenderer {
         drawTable(canvas, rows: report.thisWeek, top: s(716), width: width, layout: &layout)
 
         let footer = report.footerLines
-        let footerYs = [1250, 1276, 1302, 1328, 1354]
         for (index, line) in footer.enumerated() {
-            let y = s(footerYs[min(index, footerYs.count - 1)])
+            let y = s(1250 + index * 26)
             canvas.drawCentered(line, centerX: width / 2, centerY: y, fontPx: f(18))
             layout.append(LaidOutLine(source: line, wrapped: [line], inkMinX: 0, inkMaxX: width, inkMinY: y - 8, inkMaxY: y + 8))
         }

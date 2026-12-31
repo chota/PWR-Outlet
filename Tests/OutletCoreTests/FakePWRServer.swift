@@ -26,6 +26,8 @@ final class FakePWRServer: @unchecked Sendable {
     var reportDelay: TimeInterval = 0
     var reportReturnsLoggedOut = false
     var keysReportJSONStatus500 = false
+    var keysPageStatus500 = false
+    var keysGridStatus500 = false
     var loginDelay: TimeInterval = 0
     var loginHTML: String?
     var shellHTML: String?
@@ -143,6 +145,9 @@ final class FakePWRServer: @unchecked Sendable {
                 return html(shellHTML)
             }
             if target.contains("RPT=4") || target.contains("RPT=710") {
+                if keysPageStatus500 {
+                    return text("error", type: "text/plain", status: "500 Internal Server Error")
+                }
                 return html(FakePWRPages.shell)
             }
             return html(FakePWRPages.salesGrid)
@@ -175,6 +180,9 @@ final class FakePWRServer: @unchecked Sendable {
             }
             if conflictOnRead { return html(FakePWRPages.conflict) }
             if target.contains("RPT=4") || target.contains("RPT=710") {
+                if keysGridStatus500 {
+                    return text("error", type: "text/plain", status: "500 Internal Server Error")
+                }
                 if keysDelayMilliseconds > 0 {
                     Thread.sleep(forTimeInterval: Double(keysDelayMilliseconds) / 1000.0)
                 }

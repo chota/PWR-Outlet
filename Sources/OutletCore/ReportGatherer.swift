@@ -126,7 +126,7 @@ public struct ReportGatherer: Sendable {
                 step: "Reading \(label) (\(index + 1) of \(days.count))"
             )
             let scope: KeysDateScope = ReportCalendar.isoDate(day) == ReportCalendar.isoDate(latest) ? .latestDate : .custom(day)
-            let outcome = await session.readKeysSummary(expectedStore: store, scope: scope)
+            let outcome = await session.readKeysSummary(expectedStore: store, scope: scope, day: day)
             if cancel.isCancelled { return .cancelled }
             if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             switch outcome {
@@ -143,12 +143,12 @@ public struct ReportGatherer: Sendable {
                 return .failed("PWR is signed out.")
             case .failed(let reason), .unreadable(let reason):
                 rows[ReportCalendar.isoDate(day)] = nil
-                failedDays.append(label)
-                if firstFailure == nil { firstFailure = reason }
+                failedDays.append("\(label): \(reason)")
+                if firstFailure == nil { firstFailure = "\(label): \(reason)" }
             case .loadAndGo:
                 rows[ReportCalendar.isoDate(day)] = nil
-                failedDays.append(label)
-                if firstFailure == nil { firstFailure = "PWR returned no store row for Keys Summary, day \(label)" }
+                failedDays.append("\(label): PWR returned no store row")
+                if firstFailure == nil { firstFailure = "\(label): PWR returned no store row" }
             }
             emit(
                 progress,
@@ -183,18 +183,20 @@ public struct ReportGatherer: Sendable {
             ("period to date", .periodWeeksToDate),
         ]
         var sections: [KeysSummaryRow?] = []
+        var sectionReasons: [String?] = []
         var parsedSections = 0
         var firstFailure: String?
         for (index, item) in reads.enumerated() {
             if cancel.isCancelled { return .cancelled }
             if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             emit(progress, completed: 1 + index, planned: planned, step: "Reading \(item.0) (\(index + 1) of 3)")
-            let outcome = await session.readKeysSummary(expectedStore: store, scope: item.1)
+            let outcome = await session.readKeysSummary(expectedStore: store, scope: item.1, day: yesterday)
             if cancel.isCancelled { return .cancelled }
             if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
             switch outcome {
             case .summary(let row):
                 sections.append(row)
+                sectionReasons.append(nil)
                 parsedSections += 1
             case .mismatch(let shown, let expected):
                 return .failed(PWRStoreMatch.mismatchMessage(shown: shown, expected: expected))
@@ -206,10 +208,12 @@ public struct ReportGatherer: Sendable {
                 return .failed("PWR is signed out.")
             case .failed(let reason), .unreadable(let reason):
                 sections.append(nil)
+                sectionReasons.append(reason)
                 if firstFailure == nil { firstFailure = reason }
             case .loadAndGo:
                 sections.append(nil)
-                if firstFailure == nil { firstFailure = "PWR returned no store row for Keys Summary, day \(item.0)" }
+                sectionReasons.append("PWR returned no store row")
+                if firstFailure == nil { firstFailure = "PWR returned no store row" }
             }
             emit(progress, completed: 2 + index, planned: planned, step: "Read \(item.0) (\(index + 1) of 3)")
         }
@@ -217,13 +221,16 @@ public struct ReportGatherer: Sendable {
             return .failed(firstFailure ?? "PWR returned no store row for Keys Summary")
         }
 
-        let yesterdayValues = sections[0].map { P3SectionValues.from(row: $0, date: yesterday) } ?? P3SectionValues(labelDate: yesterday)
+        var yesterdayValues = sections[0].map { P3SectionValues.from(row: $0, date: yesterday) } ?? P3SectionValues(labelDate: yesterday)
+        yesterdayValues.failureReason = sectionReasons[0]
         var wtd = sections[1].map { P3SectionValues.from(row: $0, date: yesterday) } ?? P3SectionValues()
+        wtd.failureReason = sectionReasons[1]
         if wtd.rangeText == nil {
             let monday = ReportCalendar.mondayOfWeek(containing: yesterday)
             wtd.rangeText = "\(ReportCalendar.weekdayShort(monday))–\(ReportCalendar.weekdayShort(yesterday))"
         }
-        let ptd = sections[2].map { P3SectionValues.from(row: $0, date: nil) } ?? P3SectionValues()
+        var ptd = sections[2].map { P3SectionValues.from(row: $0, date: nil) } ?? P3SectionValues()
+        ptd.failureReason = sectionReasons[2]
         let report = P3DailyMetrics(store: store, now: now, yesterday: yesterdayValues, wtd: wtd, ptd: ptd)
         emit(progress, completed: planned, planned: planned, step: "Daily metrics are ready")
         return .dailyMetrics(report)
@@ -247,7 +254,7 @@ public struct ReportGatherer: Sendable {
         if cancel.isCancelled { return .cancelled }
         if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         emit(progress, completed: 1, planned: planned, step: "Reading Keys Summary for \(dayLabel) (1 of 2)")
-        let summaryOutcome = await session.readKeysSummary(expectedStore: store, scope: scope)
+        let summaryOutcome = await session.readKeysSummary(expectedStore: store, scope: scope, day: date)
         if cancel.isCancelled { return .cancelled }
         if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         let summary: KeysSummaryRow?
@@ -272,7 +279,7 @@ public struct ReportGatherer: Sendable {
         if cancel.isCancelled { return .cancelled }
         if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         emit(progress, completed: 2, planned: planned, step: "Reading Load and Go for \(dayLabel) (2 of 2)")
-        let loadOutcome = await session.readLoadAndGo(expectedStore: store, scope: scope)
+        let loadOutcome = await session.readLoadAndGo(expectedStore: store, scope: scope, day: date)
         if cancel.isCancelled { return .cancelled }
         if !(await session.reportSignedIn()) { return .failed("PWR is signed out.") }
         let load: LoadAndGoFooters?
