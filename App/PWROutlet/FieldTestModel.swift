@@ -62,6 +62,7 @@ final class FieldTestModel: ObservableObject {
     @Published var logFilter = "All"
     @Published var reports: [ProblemReport] = []
     @Published var showReporter = false
+    var pendingScreenshot: Data?
     @Published var reportKind: OnDemandReportKind?
     @Published var reportGathering = false
     @Published var reportPercent = 0
@@ -197,7 +198,10 @@ final class FieldTestModel: ObservableObject {
 
     func start() {
         session = sessionStore.load()
-        printers = printerStore.load()
+        printers = SavedPrinterBook.collapse(printerStore.load())
+        if printers != printerStore.load() {
+            printerStore.save(printers)
+        }
         tapeStore.prune()
         tapeEntries = tapeStore.snapshot()
         if selectedPrinterID == nil {
@@ -354,7 +358,7 @@ final class FieldTestModel: ObservableObject {
                 if let values = result.1 {
                     outcome = .values(values)
                 } else {
-                    outcome = .unreadable("Sales values missing")
+                    outcome = .unreadable("PWR returned no store row for Sales")
                 }
             case .loggedOut:
                 outcome = .signedOut
@@ -601,7 +605,18 @@ final class FieldTestModel: ObservableObject {
     }
 
     func addDiscovered(_ item: DiscoveredPrinter) {
+        guard item.receiptCapable else {
+            printerMessage = ReceiptPrinterProbe.notReceipt
+            return
+        }
         addPrinter(host: item.host, port: item.port == 0 ? PrinterCatalog.defaultESCPOSPort : item.port)
+    }
+
+    func deletePrinter(id: String) {
+        printers.removeAll { $0.id == id }
+        persistPrinters()
+        if selectedPrinterID == id { selectedPrinterID = TapeOnlyPrinter.id }
+        printerMessage = "Deleted"
     }
 
     func addManual(host: String, portText: String) {
@@ -713,10 +728,10 @@ final class FieldTestModel: ObservableObject {
             host: trimmed,
             port: port
         )
-        printers.append(printer)
+        printers = SavedPrinterBook.saving(printer, into: printers)
         persistPrinters()
-        selectedPrinterID = printer.id
-        printerMessage = "Saved \(printer.label)."
+        selectedPrinterID = printers.first(where: { $0.host == printer.host && $0.port == printer.port })?.id ?? printer.id
+        printerMessage = "Saved"
     }
 
     private func persistPrinters() {

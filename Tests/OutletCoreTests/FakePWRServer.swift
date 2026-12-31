@@ -150,6 +150,14 @@ final class FakePWRServer: @unchecked Sendable {
                 }
                 return html(FakePWRPages.shell)
             }
+            if headers["x-requested-with"] == "XMLHttpRequest" {
+                if reportDelay > 0 { Thread.sleep(forTimeInterval: reportDelay) }
+                if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }
+                if loggedOutOnce && !loggedOutServed {
+                    loggedOutServed = true
+                    return html(FakePWRPages.loggedOut)
+                }
+            }
             return html(FakePWRPages.salesGrid)
         }
         if method == "GET", path.hasSuffix("/GetPwrSpaPopupSelectionDataJSON") {
@@ -196,6 +204,9 @@ final class FakePWRServer: @unchecked Sendable {
                     html = "<div id=\"report-date-range\">\(range)</div>" + html
                 }
                 return text(html, type: "text/plain")
+            }
+            if keysGridStatus500 {
+                return text("error", type: "text/plain", status: "500 Internal Server Error")
             }
             if let only = gridStoreOnly {
                 return text(FakePWRPages.salesGrid(onlyStore: only), type: "text/plain")

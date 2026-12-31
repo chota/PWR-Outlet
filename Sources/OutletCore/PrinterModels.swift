@@ -211,13 +211,25 @@ public struct DiscoveredPrinter: Equatable, Sendable {
     public var port: Int
     public var serviceType: String
     public var txt: [String: String]
+    public var receiptCapable: Bool
+    public var probeLabel: String
 
-    public init(name: String, host: String, port: Int, serviceType: String, txt: [String: String] = [:]) {
+    public init(
+        name: String,
+        host: String,
+        port: Int,
+        serviceType: String,
+        txt: [String: String] = [:],
+        receiptCapable: Bool = false,
+        probeLabel: String = ReceiptPrinterProbe.notReceipt
+    ) {
         self.name = name
         self.host = host
         self.port = port
         self.serviceType = serviceType
         self.txt = txt
+        self.receiptCapable = receiptCapable
+        self.probeLabel = probeLabel
     }
 }
 
@@ -228,11 +240,74 @@ public enum PrinterDiscoveryMerge {
         var seen = Set<String>()
         var result: [DiscoveredPrinter] = []
         for item in items {
-            let key = "\(item.host.lowercased()):\(item.port)"
+            let key = item.host.lowercased()
             if seen.insert(key).inserted {
                 result.append(item)
             }
         }
         return result
+    }
+}
+
+public struct ReceiptProbeResult: Equatable, Sendable {
+    public var receiptCapable: Bool
+    public var driver: PrinterDriverKind?
+    public var label: String
+
+    public init(receiptCapable: Bool, driver: PrinterDriverKind?, label: String) {
+        self.receiptCapable = receiptCapable
+        self.driver = driver
+        self.label = label
+    }
+}
+
+public enum ReceiptPrinterProbe {
+    public static let notReceipt = "not a receipt printer"
+
+    /// A DLE EOT reply is a receipt printer when the device returns at least one status byte.
+    public static func escposAnswered(_ reply: Data?) -> Bool {
+        guard let reply, !reply.isEmpty else { return false }
+        return true
+    }
+
+    public static func classify(escposReply: Data?, eposAnswered: Bool) -> ReceiptProbeResult {
+        if escposAnswered(escposReply) {
+            return ReceiptProbeResult(receiptCapable: true, driver: .escpos, label: "receipt printer")
+        }
+        if eposAnswered {
+            return ReceiptProbeResult(receiptCapable: true, driver: .epos, label: "receipt printer")
+        }
+        return ReceiptProbeResult(receiptCapable: false, driver: nil, label: notReceipt)
+    }
+}
+
+public enum ScreenshotCheck {
+    public static func isUniformlyWhite(_ pixels: Data) -> Bool {
+        !pixels.isEmpty && pixels.allSatisfy { $0 == 255 }
+    }
+}
+
+public enum SavedPrinterBook {
+    public static func collapse(_ printers: [SavedPrinter]) -> [SavedPrinter] {
+        var order: [String] = []
+        var newest: [String: SavedPrinter] = [:]
+        for printer in printers {
+            let key = "\(printer.host.lowercased()):\(printer.port)"
+            if newest[key] == nil { order.append(key) }
+            newest[key] = printer
+        }
+        return order.compactMap { newest[$0] }
+    }
+
+    public static func saving(_ printer: SavedPrinter, into printers: [SavedPrinter]) -> [SavedPrinter] {
+        var next = collapse(printers)
+        if let index = next.firstIndex(where: { $0.host.lowercased() == printer.host.lowercased() && $0.port == printer.port }) {
+            var updated = printer
+            updated.id = next[index].id
+            next[index] = updated
+        } else {
+            next.append(printer)
+        }
+        return next
     }
 }

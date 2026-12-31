@@ -56,10 +56,7 @@ final class DevicePrinterDiscovery {
                         serviceType: serviceType,
                         txt: txt
                     )
-                    if !self.found.contains(where: { $0.name == item.name && $0.serviceType == item.serviceType && $0.host == item.host }) {
-                        self.found.append(item)
-                    }
-                    self.onUpdate?(self.found)
+                    self.probeAndStore(item)
                 }
                 connection.cancel()
             } else if case .failed = state {
@@ -69,6 +66,25 @@ final class DevicePrinterDiscovery {
         connection.start(queue: .main)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             connection.cancel()
+        }
+    }
+
+    private func probeAndStore(_ item: DiscoveredPrinter) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let reply = try? PrinterLabClient.exchangeForProbe(host: item.host, port: 9100)
+            let epos = PrinterLabClient.eposAnswers(host: item.host, port: 80)
+            let result = ReceiptPrinterProbe.classify(escposReply: reply, eposAnswered: epos)
+            var probed = item
+            probed.receiptCapable = result.receiptCapable
+            probed.probeLabel = result.label
+            if result.driver == .escpos { probed.port = 9100 }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.found.removeAll { $0.host.lowercased() == probed.host.lowercased() }
+                self.found.append(probed)
+                self.found = PrinterDiscoveryMerge.uniqued(self.found)
+                self.onUpdate?(self.found)
+            }
         }
     }
 }

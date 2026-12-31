@@ -463,14 +463,10 @@ public enum PWRSalesGrid {
         allowedStores: [String],
         overrides: SelectorOverrideStore = SelectorOverrideStore()
     ) -> String? {
-        let headers = headerCells(html, overrides: overrides)
-        let storeIndex = headers.firstIndex(of: "Store") ?? 0
-        let allowed = Set(allowedStores)
-        for row in dataRows(html, overrides: overrides) where storeIndex < row.count {
-            let store = row[storeIndex]
-            if allowed.isEmpty || allowed.contains(store) {
-                return store
-            }
+        let decoded = KeysReportParse.decodedReply(html).html
+        if let shown = KeysReportParse.shownStore(from: decoded) {
+            if allowedStores.isEmpty || allowedStores.contains(shown) { return shown }
+            return shown
         }
         return nil
     }
@@ -481,28 +477,27 @@ public enum PWRSalesGrid {
         allowedStores: [String],
         overrides: SelectorOverrideStore = SelectorOverrideStore()
     ) -> PWRSalesValues? {
-        let headers = headerCells(html, overrides: overrides)
-        let rows = dataRows(html, overrides: overrides)
+        let decoded = KeysReportParse.decodedReply(html).html
+        let headers = headerCells(decoded, overrides: overrides)
+        let rows = dataRows(decoded, overrides: overrides)
         guard !headers.isEmpty else { return nil }
         let storeIndex = headers.firstIndex(of: "Store") ?? 0
-        let allowed = Set(allowedStores)
         let matching = rows.first { row in
-            guard storeIndex < row.count else { return false }
-            let store = row[storeIndex]
-            if !allowed.isEmpty && !allowed.contains(store) { return false }
-            return store == expectedStore
+            KeysReportParse.rowMatchesStore(cells: row, html: row.joined(separator: " "), headers: headers, store: expectedStore)
         }
         guard let row = matching else { return nil }
         func cell(_ names: [String]) -> String? {
             for name in names {
-                if let index = headers.firstIndex(of: name), index < row.count {
+                if let index = headers.firstIndex(where: { $0.localizedCaseInsensitiveContains(name) }), index < row.count {
                     return row[index]
                 }
             }
             return nil
         }
+        let storeCell = storeIndex < row.count ? row[storeIndex] : expectedStore
+        let store = KeysReportParse.storeCellMatches(storeCell, store: expectedStore) ? expectedStore : (KeysReportParse.shownStore(from: decoded) ?? expectedStore)
         return PWRSalesValues(
-            store: row[storeIndex],
+            store: store,
             royalty: cell(["Today's Royalty Sales"]),
             orders: cell(["Today's Ord Ct", "Today's Ord Cnt"]),
             futureCount: cell(["Today's Future Timed Order Ct"]),
@@ -788,6 +783,7 @@ public actor PWRNativeSession {
         requests.filter { request in
             request.url.contains("sr_") && !request.url.contains("sr_selectmany")
                 || request.url.contains("scopeCode=sr_")
+                || request.url.contains("RPT=747")
         }.count
     }
 
@@ -832,36 +828,46 @@ public actor PWRNativeSession {
 
     private func readSalesOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRSalesValues?) {
         do {
-            let scope = "sr_\(expectedStore)"
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let report = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=868&dashID=41&scopeCode=\(scope)&dateOptionName=RealTime", xhr: true)
-            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let reportKind = classifyBody(report)
-            if reportKind != .ok {
-                let status = PWRPageClassifier.status(for: reportKind)
-                if reportKind == .sessionConflict || reportKind == .expiredPassword || reportKind == .changePassword {
-                    return (latch(status), nil)
-                }
-                return (status, nil)
-            }
-            _ = PWRReportJSON.logoutMinutes(report.data)
-
-            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let page = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1&scopeCode=\(scope)")
+            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"
+            let page = try await get(path: pagePath, xhr: true)
             rememberPage(page)
-            let fields = PWRFormParser.hiddenFields(in: page.body)
-            var bodyFields = fields
-            bodyFields.append(("scopeCode", scope))
-            bodyFields.append(("__CALLBACKPARAM", "c0:"))
-            let body = Data(bodyFields.map { "\($0.0)=\($0.1)" }.joined(separator: "&").utf8)
+            diagnostics?.write(category: "pwr", "Sales page status \(page.status) GET proven")
+            if page.status != 200 {
+                return (.unreadable("PWR error \(page.status) on Sales"), nil)
+            }
+            let pageKind = PWRPageClassifier.classify(page.body)
+            if pageKind != .ok {
+                return (PWRPageClassifier.status(for: pageKind), nil)
+            }
+            let state = KeysGridCallback.pageState(from: page.body)
+            let today = Date()
+            let args = KeysGridCallback.args(
+                report: 747,
+                store: expectedStore,
+                option: "RealTime",
+                begin: today,
+                end: today
+            )
+            let callback = KeysGridCallback.callbackParam(args: args)
+            let bodyFields = KeysGridCallback.formFields(state: state, callbackParam: callback)
+            let body = PWRFormParser.formBody(bodyFields)
+            diagnostics?.write(
+                category: "pwr",
+                "Sales args \(KeysGridCallback.argsShape(args)) fields \(bodyFields.map(\.0).joined(separator: ",")) POST-order proven-from-Keys Sales-callback unproven RealTime unproven"
+            )
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let grid = try await post(
-                path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
+                path: pagePath,
                 body: body,
-                contentType: "application/x-www-form-urlencoded",
+                contentType: "application/x-www-form-urlencoded; charset=UTF-8",
                 xhr: true
             )
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
+            diagnostics?.write(category: "pwr", "Sales grid status \(grid.status) bytes \(grid.body.utf8.count)")
+            if grid.status != 200 {
+                return (.unreadable("PWR error \(grid.status) on Sales"), nil)
+            }
             let gridKind = PWRPageClassifier.classify(grid.body)
             if gridKind != .ok {
                 return (PWRPageClassifier.status(for: gridKind), nil)
@@ -881,7 +887,7 @@ public actor PWRNativeSession {
             if let shown = PWRSalesGrid.firstAllowedStore(from: grid.body, allowedStores: accessibleStores, overrides: overrides) {
                 return (.ok, PWRSalesValues(store: shown))
             }
-            return (.unreadable("Sales values missing"), nil)
+            return (.unreadable("PWR returned no store row for Sales"), nil)
         } catch let error as PWRSessionStatus {
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             return (error, nil)

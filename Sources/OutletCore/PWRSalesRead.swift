@@ -285,7 +285,7 @@ public enum PWRSalesParser {
             return nil
         }
         guard let store = cell(["Store"]), !store.isEmpty else {
-            return .unreadable("Store missing")
+            return .unreadable("PWR returned no store row for Sales")
         }
         return .values(
             PWRSalesValues(
@@ -408,7 +408,7 @@ public struct PWRSalesReader: Sendable {
             return .signedOut
         }
         guard let values = PWRSalesParser.values(fromJSON: json) else {
-            return .unreadable("Sales values missing")
+            return .unreadable("PWR returned no store row for Sales")
         }
         return .values(values)
     }

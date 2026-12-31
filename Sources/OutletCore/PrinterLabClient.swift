@@ -1,9 +1,29 @@
 import Foundation
+#if canImport(Dispatch)
+import Dispatch
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
 
 public enum PrinterLabClient {
+    public static func exchangeForProbe(host: String, port: Int) throws -> Data {
+        try exchange(host: host, port: port, payload: ESCPOSStatus.dleEOTQuery(1), timeout: 2, maxBytes: 8)
+    }
+
+    public static func eposAnswers(host: String, port: Int) -> Bool {
+        let semaphore = DispatchSemaphore(value: 0)
+        var answered = false
+        Task {
+            if let status = try? await queryEPOS(host: host, port: port, timeout: 2) {
+                answered = !status.rawXML.isEmpty || status.success == true
+            }
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 3)
+        return answered
+    }
+
     public static func queryESCPOS(host: String, port: Int, timeout: TimeInterval) throws -> [String] {
         var lines: [String] = []
         for n in 1...4 {

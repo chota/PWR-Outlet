@@ -17,10 +17,10 @@ final class ShiftBug069Tests: XCTestCase {
         let readTask = Task { await session.readSales(expectedStore: "2801") }
         let started = Date().addingTimeInterval(2)
         while Date() < started {
-            if server.requests.contains(where: { $0.path.hasSuffix("/GetReportJSON") }) { break }
+            if server.requests.contains(where: { $0.url.contains("RPT=747") }) { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
-        XCTAssertTrue(server.requests.contains(where: { $0.path.hasSuffix("/GetReportJSON") }))
+        XCTAssertTrue(server.requests.contains(where: { $0.url.contains("RPT=747") }))
 
         var status = PWRSignOutStatus.waiting
         let before = server.requests.count
@@ -32,8 +32,7 @@ final class ShiftBug069Tests: XCTestCase {
         let after = Array(server.requests.dropFirst(before))
         let signInPosts = after.filter { $0.method == "POST" && $0.path == "/PWR/Login.aspx" }
         let furtherReads = after.filter {
-            $0.path.hasSuffix("/GetReportJSON")
-                || $0.path == "/PWR/MobileJS/MobileKeys.aspx"
+            $0.path == "/PWR/MobileJS/MobileKeys.aspx"
                 || ($0.url.contains("sr_") && !$0.url.contains("sr_selectmany"))
         }
         XCTAssertEqual(signInPosts.count, 0)

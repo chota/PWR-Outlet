@@ -28,8 +28,14 @@ struct PrintersScreen: View {
                         }
                     }
                     ForEach(model.discovered, id: \.host) { item in
-                        Button("Add \(item.name) (\(item.host):\(item.port))") {
-                            model.addDiscovered(item)
+                        if item.receiptCapable {
+                            Button("Add \(item.name) (\(item.host):\(item.port))") {
+                                model.addDiscovered(item)
+                            }
+                            .buttonStyle(.borderless)
+                        } else {
+                            Text("\(item.name) (\(item.host)) · \(item.probeLabel)")
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -50,6 +56,8 @@ struct PrintersScreen: View {
                         focusedField = nil
                         model.addManual(host: host, portText: port)
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("printer-save")
                 }
                 Section("Tape only") {
                     Text("Prints to the Tape tab and opens no network connection.")
@@ -71,6 +79,11 @@ struct PrintersScreen: View {
                 Section("Saved printers") {
                     ForEach(model.printers) { printer in
                         PrinterRow(printer: printer, model: model, focusedField: $focusedField)
+                            .swipeActions {
+                                Button("Delete", role: .destructive) {
+                                    model.deletePrinter(id: printer.id)
+                                }
+                            }
                     }
                 }
                 Section("Print stats") {
@@ -177,9 +190,16 @@ private struct PrinterRow: View {
             Text("\(current.host):\(current.port) · \(current.model) · \(current.widthDots) dots")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Button("Edit") {
+                focusedField.wrappedValue = .label(printer.id)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("printer-edit")
             Button("Test print") {
                 model.testPrint(current)
             }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("printer-test-print")
         }
         .onAppear { syncFromList() }
         .onChange(of: model.printers) { _, _ in
