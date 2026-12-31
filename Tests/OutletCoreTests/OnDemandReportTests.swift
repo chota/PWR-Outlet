@@ -668,6 +668,22 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertEqual(KeysReportParse.summaryRow(from: scoped, expectedStore: "2801")?.clubTime, "10.5")
     }
 
+    func testScopeTokenAndStorePrefixRejectLongerStoreNumbers() {
+        XCTAssertNil(KeysReportParse.summaryRow(from: storeGrid(storeCell: "Sample", rowHTMLExtra: "sr_28010"), expectedStore: "2801"))
+        XCTAssertNil(KeysReportParse.summaryRow(from: storeGrid(storeCell: "Sample", rowHTMLExtra: "sr_12801"), expectedStore: "2801"))
+        XCTAssertEqual(
+            KeysReportParse.summaryRow(from: storeGrid(storeCell: "Sample", rowHTMLExtra: "sr_2801|2801"), expectedStore: "2801")?.clubTime,
+            "10.5"
+        )
+        XCTAssertNil(KeysReportParse.summaryRow(from: storeGrid(storeCell: "28010 - Sample"), expectedStore: "2801"))
+        XCTAssertEqual(
+            KeysReportParse.summaryRow(from: storeGrid(storeCell: "2801 - Sample"), expectedStore: "2801")?.clubTime,
+            "10.5"
+        )
+        XCTAssertFalse(KeysReportParse.gridInspect(storeGrid(storeCell: "Sample", rowHTMLExtra: "sr_28010"), expectedStore: "2801").storeMatched)
+        XCTAssertNotEqual(KeysReportParse.shownStore(from: storeGrid(storeCell: "Sample", rowHTMLExtra: "sr_28010")), "2801")
+    }
+
     func testFooterStoreRowDoesNotMatch() {
         let html = """
         <div id="report-date-range">12/28/2026</div>

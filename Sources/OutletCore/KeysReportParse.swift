@@ -180,8 +180,8 @@ public enum KeysReportParse {
             if let number = storeNumber(in: storeCell) {
                 return number
             }
-            if htmlRow.contains("sr_") {
-                return storeNumber(in: htmlRow)
+            if scopeToken(in: htmlRow) != nil {
+                return scopeToken(in: htmlRow)
             }
         }
         return nil
@@ -365,8 +365,23 @@ public enum KeysReportParse {
 
     static func storeCellMatches(_ cell: String, store: String) -> Bool {
         let text = normalizeCell(cell)
-        let pattern = "^#?\(NSRegularExpression.escapedPattern(for: store))\\b"
+        let pattern = "^#?\(NSRegularExpression.escapedPattern(for: store))(?:\\D|$)"
         return text.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// `sr_<store>` only as a whole token: start or non-alphanumeric before it, and a non-digit or end after it.
+    static func scopeTokenMatches(_ text: String, store: String) -> Bool {
+        let pattern = "(?:^|[^A-Za-z0-9])sr_\(NSRegularExpression.escapedPattern(for: store))(?:\\D|$)"
+        return text.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    private static func scopeToken(in text: String) -> String? {
+        guard let match = text.range(of: #"(?:^|[^A-Za-z0-9])sr_(\d+)(?:\D|$)"#, options: .regularExpression) else {
+            return nil
+        }
+        let token = String(text[match])
+        guard let digits = token.range(of: #"\d+"#, options: .regularExpression) else { return nil }
+        return String(token[digits])
     }
 
     static func rowMatchesStore(cells: [String], html: String, headers: [String], store: String) -> Bool {
@@ -378,7 +393,7 @@ public enum KeysReportParse {
         if let storeIndex = headerIndex(headers, "Store"), storeIndex < aligned.count, storeCellMatches(aligned[storeIndex], store: store) {
             return true
         }
-        return html.contains("sr_\(store)")
+        return scopeTokenMatches(html, store: store)
     }
 
     private static func matchedDataRow(_ grid: DXGrid, expectedStore: String) -> (cells: [String], html: String)? {
