@@ -1,0 +1,1 @@
+stb_truetype.h is vendored from nothings/stb and is dual-licensed MIT or public domain. See the license text at the end of stb_truetype.h.

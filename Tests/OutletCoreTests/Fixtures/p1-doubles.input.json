@@ -1,0 +1,226 @@
+{
+ "schema": "pwr_user_fixture/1",
+ "presentation": "P1 doubles",
+ "synthetic": true,
+ "note": "Invented coordinates around an artificial origin; no addresses, names or order numbers. fixture_id values are test labels only.",
+ "store": "2801",
+ "store_fake_coordinates": [
+  0.0,
+  0.0
+ ],
+ "settings": {
+  "doubles_max_bearing_diff_deg": 30,
+  "doubles_max_drop_distance_mi": 1.5,
+  "doubles_geo_mode": "all",
+  "doubles_max_oven_gap_min": 6
+ },
+ "cases": [
+  {
+   "case": "active deliveries",
+   "rows": [
+    {
+     "fixture_id": "A",
+     "Service Method": "Delivery",
+     "Status": "Rack",
+     "order_age_seconds": 1440,
+     "fake_coordinates": [
+      0.028507,
+      0.005026
+     ],
+     "oven_in_minutes_before_now": 10,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "B",
+     "Service Method": "Delivery",
+     "Status": "Oven",
+     "order_age_seconds": 1080,
+     "fake_coordinates": [
+      0.038541,
+      0.012523
+     ],
+     "oven_in_minutes_before_now": 5,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "C",
+     "Service Method": "Delivery",
+     "Status": "Rack",
+     "order_age_seconds": 840,
+     "fake_coordinates": [
+      0.0,
+      0.02171
+     ],
+     "oven_in_minutes_before_now": 8,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "D",
+     "Service Method": "Delivery",
+     "Status": "Rack",
+     "order_age_seconds": 720,
+     "fake_coordinates": [
+      -0.002271,
+      0.025953
+     ],
+     "oven_in_minutes_before_now": null,
+     "oven_in_estimated": true,
+     "rtordngss": {
+      "TAKE_TIME_SPAN": "00:02:00",
+      "MAKE_TIME_SPAN": "00:06:00"
+     }
+    },
+    {
+     "fixture_id": "E",
+     "Service Method": "Delivery",
+     "Status": "Oven",
+     "order_age_seconds": 1200,
+     "fake_coordinates": [
+      -0.0,
+      -0.028946
+     ],
+     "oven_in_minutes_before_now": 4,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "F",
+     "Service Method": "Delivery",
+     "Status": "Rack",
+     "order_age_seconds": 1020,
+     "fake_coordinates": null,
+     "oven_in_minutes_before_now": 6,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "G",
+     "Service Method": "Delivery",
+     "Status": "Makeline",
+     "order_age_seconds": 1140,
+     "fake_coordinates": [
+      0.029729,
+      0.006319
+     ],
+     "oven_in_minutes_before_now": null,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "H",
+     "Service Method": "Carry-Out",
+     "Status": "Rack",
+     "order_age_seconds": 1200,
+     "fake_coordinates": [
+      0.028507,
+      0.005026
+     ],
+     "oven_in_minutes_before_now": 9,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "I",
+     "Service Method": "Delivery",
+     "Status": "Oven",
+     "order_age_seconds": 660,
+     "fake_coordinates": [
+      0.042471,
+      0.009027
+     ],
+     "oven_in_minutes_before_now": 1,
+     "oven_in_estimated": false
+    }
+   ]
+  },
+  {
+   "case": "exact six-minute boundary",
+   "rows": [
+    {
+     "fixture_id": "J",
+     "Service Method": "Delivery",
+     "Status": "Rack",
+     "order_age_seconds": 840,
+     "fake_coordinates": [
+      0.014473,
+      0.0
+     ],
+     "oven_in_minutes_before_now": 8,
+     "oven_in_estimated": false
+    },
+    {
+     "fixture_id": "K",
+     "Service Method": "Delivery",
+     "Status": "Oven",
+     "order_age_seconds": 660,
+     "fake_coordinates": [
+      0.027081,
+      0.004775
+     ],
+     "oven_in_minutes_before_now": 2,
+     "oven_in_estimated": false
+    }
+   ]
+  },
+  {
+   "case": "tracking",
+   "pairs": [
+    {
+     "id": "t1",
+     "was_pairable": true,
+     "departure_polls": [
+      3,
+      6
+     ],
+     "abandoned": false
+    },
+    {
+     "id": "t2",
+     "was_pairable": true,
+     "departure_polls": [
+      4,
+      4
+     ],
+     "abandoned": false
+    },
+    {
+     "id": "t3",
+     "was_pairable": true,
+     "departure_polls": [
+      7,
+      11
+     ],
+     "abandoned": false
+    },
+    {
+     "id": "t4",
+     "was_pairable": true,
+     "departure_polls": [
+      8,
+      10
+     ],
+     "abandoned": false
+    },
+    {
+     "id": "t5",
+     "was_pairable": true,
+     "departure_polls": [
+      9,
+      14
+     ],
+     "abandoned": true
+    },
+    {
+     "id": "t6",
+     "was_pairable": true,
+     "departure_polls": [
+      12,
+      13
+     ],
+     "abandoned": false
+    }
+   ]
+  },
+  {
+   "case": "tracking at exactly one third",
+   "opportunities": 3,
+   "missed": 1
+  }
+ ]
+}
