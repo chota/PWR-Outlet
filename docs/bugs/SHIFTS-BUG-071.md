@@ -51,3 +51,13 @@ Shake detection now exchanges `UIWindow.motionEnded` once, posts `.deviceDidShak
 `StoreSignInTapUITests.testStoreSignInFiresAfterShakeHookIsInstalled` taps Store Sign in with empty fields and expects `Enter the PWR username and password.` after one tap.
 
 Printers, Lab, Settings, and Store use `scrollDismissesKeyboard(.interactively)` and the Done toolbar. They do not put a tap gesture on a container that holds Buttons.
+
+## Part E: store list 403, missing XHR headers and anti-forgery token
+
+After sign-in landed on MobileKeys.aspx, the store-list request returned 403 and the app said the store list could not be read.
+
+The store-list request did not send the headers PWR's own page sends: Accept, Content-Type, X-Requested-With, and RequestVerificationToken. The token comes from the landed page and stays in memory only.
+
+The store list, LogoutUser, and the grid callback now send those headers and the token. The store-list query stays `scopeCode=%22sr_selectmany%22`. If the token is missing after sign-in, the app loads the landed MobileKeys page once, then asks for the store list once. A 403 shows `PWR refused the store list request (403).` and the diagnostics log records the status code only. The token is not logged.
+
+PWR kit page fetches, DevExpress callbacks, Keys POSTs, and LogoutUser use the same header and token path. The token stays out of the diagnostics log, report bundles, debug snapshots, and the PWR kit request log.

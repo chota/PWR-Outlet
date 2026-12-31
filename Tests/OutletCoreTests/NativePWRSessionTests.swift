@@ -267,6 +267,22 @@ enum FakePWRPages {
     static let shell = """
     <html><body>
     <input type="hidden" name="__VIEWSTATE" value="shell-view" />
+    <span id="PwrCSRFToken">csrf-fixture-token</span>
+    <div id="report-content"></div>
+    </body></html>
+    """
+
+    static let shellHiddenToken = """
+    <html><body>
+    <input type="hidden" name="__VIEWSTATE" value="shell-view" />
+    <input type="hidden" name="__RequestVerificationToken" value="csrf-fixture-token" />
+    <div id="report-content"></div>
+    </body></html>
+    """
+
+    static let shellWithoutToken = """
+    <html><body>
+    <input type="hidden" name="__VIEWSTATE" value="shell-view" />
     <div id="report-content"></div>
     </body></html>
     """
@@ -297,6 +313,7 @@ enum FakePWRPages {
 
     static let salesGrid = """
     <input type="hidden" name="__VIEWSTATE" value="shell-view" />
+    <span id="PwrCSRFToken">csrf-fixture-token</span>
     <table id="ASPxGridViewMainReport">
     <tr>
       <td class="dxgvHeader">Store</td>

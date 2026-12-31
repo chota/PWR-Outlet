@@ -11,6 +11,7 @@ final class FakePWRServer: @unchecked Sendable {
         var path: String
         var url: String
         var body: String
+        var headers: [String: String]
     }
 
     var signInSucceeds = true
@@ -26,6 +27,10 @@ final class FakePWRServer: @unchecked Sendable {
     var reportReturnsLoggedOut = false
     var loginDelay: TimeInterval = 0
     var loginHTML: String?
+    var shellHTML: String?
+    var shellTokenAfterFirstLoad = false
+    var storeListAlways403 = false
+    private var shellLoads = 0
 
     private var serverFD: Int32 = -1
     private let lock = NSLock()
@@ -104,16 +109,17 @@ final class FakePWRServer: @unchecked Sendable {
         let method = requestLine.first.map(String.init) ?? "GET"
         let target = requestLine.dropFirst().first.map(String.init) ?? "/"
         let path = target.split(separator: "?").first.map(String.init) ?? target
+        let headers = headerMap(header)
         lock.lock()
-        requests.append(Recorded(method: method, path: path, url: target, body: body))
+        requests.append(Recorded(method: method, path: path, url: target, body: body, headers: headers))
         lock.unlock()
-        let response = route(method: method, path: path, target: target, body: body)
+        let response = route(method: method, path: path, target: target, body: body, headers: headers)
         _ = response.withUnsafeBytes { raw in
             send(client, raw.baseAddress, response.count, 0)
         }
     }
 
-    private func route(method: String, path: String, target: String, body: String) -> Data {
+    private func route(method: String, path: String, target: String, body: String, headers: [String: String]) -> Data {
         if method == "GET", path == "/PWR/Login.aspx" {
             if loginDelay > 0 { Thread.sleep(forTimeInterval: loginDelay) }
             return html(loginHTML ?? FakePWRPages.signIn)
@@ -128,15 +134,28 @@ final class FakePWRServer: @unchecked Sendable {
             return redirect("/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1")
         }
         if method == "GET", path == "/PWR/MobileJS/MobileKeys.aspx" {
+            shellLoads += 1
+            if shellTokenAfterFirstLoad && shellLoads == 1 {
+                return html(FakePWRPages.shellWithoutToken)
+            }
+            if let shellHTML {
+                return html(shellHTML)
+            }
             if target.contains("RPT=4") || target.contains("RPT=710") {
                 return html(FakePWRPages.shell)
             }
             return html(FakePWRPages.salesGrid)
         }
         if method == "GET", path.hasSuffix("/GetPwrSpaPopupSelectionDataJSON") {
+            if storeListAlways403 || !xhrAllowed(headers) || target != "/PWR/MobileJS/MobileJSWebService.asmx/GetPwrSpaPopupSelectionDataJSON?scopeCode=%22sr_selectmany%22" {
+                return text("forbidden", type: "text/plain", status: "403 Forbidden")
+            }
             return text(storeListJSON, type: "application/json")
         }
         if method == "GET", path.hasSuffix("/GetReportJSON") {
+            if !xhrAllowed(headers) {
+                return text("forbidden", type: "text/plain", status: "403 Forbidden")
+            }
             if reportDelay > 0 { Thread.sleep(forTimeInterval: reportDelay) }
             if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }
             if conflictOnRead { return html(FakePWRPages.conflict) }
@@ -147,6 +166,9 @@ final class FakePWRServer: @unchecked Sendable {
             return text(#"{"d":"{\"LogoutMinutes\":30}"}"#, type: "application/json")
         }
         if method == "POST", path == "/PWR/MobileJS/MobileKeys.aspx" {
+            if !xhrAllowed(headers) {
+                return text("forbidden", type: "text/plain", status: "403 Forbidden")
+            }
             if conflictOnRead { return html(FakePWRPages.conflict) }
             if target.contains("RPT=4") || target.contains("RPT=710") {
                 if keysDelayMilliseconds > 0 {
@@ -165,6 +187,9 @@ final class FakePWRServer: @unchecked Sendable {
             return text(FakePWRPages.salesGrid, type: "text/plain")
         }
         if method == "POST", path.hasSuffix("/LogoutUser") {
+            if !xhrAllowed(headers) {
+                return text("forbidden", type: "text/plain", status: "403 Forbidden")
+            }
             return text("{}", type: "application/json")
         }
         if method == "GET", path == "/PWR/Logout.aspx" {
@@ -188,6 +213,25 @@ final class FakePWRServer: @unchecked Sendable {
         var data = Data(header.utf8)
         data.append(payload)
         return data
+    }
+
+    private func xhrAllowed(_ headers: [String: String]) -> Bool {
+        headers["accept"] == "application/json, text/javascript, */*; q=0.01"
+            && headers["x-requested-with"] == "XMLHttpRequest"
+            && headers["requestverificationtoken"] == "csrf-fixture-token"
+            && (headers["content-type"]?.contains("application/json") == true
+                || headers["content-type"]?.contains("application/x-www-form-urlencoded") == true)
+    }
+
+    private func headerMap(_ header: String) -> [String: String] {
+        var map: [String: String] = [:]
+        for line in header.split(separator: "\r\n").dropFirst() {
+            let parts = line.split(separator: ":", maxSplits: 1)
+            if parts.count == 2 {
+                map[parts[0].trimmingCharacters(in: .whitespaces).lowercased()] = parts[1].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return map
     }
 
     private func contentLength(_ header: String) -> Int {

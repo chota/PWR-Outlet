@@ -4,6 +4,7 @@ public enum DiagnosticsRedaction {
     public static func redact(_ text: String) -> String {
         var output = text
         output = redactPasswords(output)
+        output = redactAntiForgery(output)
         output = redactCookieValues(output)
         output = redactPageText(output)
         output = redactCoordinates(output)
@@ -26,6 +27,25 @@ public enum DiagnosticsRedaction {
                 with: "$1[redacted]$3",
                 options: .regularExpression
             )
+    }
+
+    private static func redactAntiForgery(_ text: String) -> String {
+        var output = replace(
+            text,
+            pattern: #"(?i)(RequestVerificationToken|PwrCSRFToken|__RequestVerificationToken)\s*[:=]\s*([^\s,;\"']+)"#,
+            template: "$1=[redacted]"
+        )
+        output = replace(
+            output,
+            pattern: #"(?i)(id\s*=\s*[\"']PwrCSRFToken[\"'][^>]*>)([^<]+)(<)"#,
+            template: "$1[redacted]$3"
+        )
+        output = replace(
+            output,
+            pattern: #"(?i)(name\s*=\s*[\"']__RequestVerificationToken[\"'][^>]*value\s*=\s*[\"'])([^\"']+)([\"'])"#,
+            template: "$1[redacted]$3"
+        )
+        return output
     }
 
     private static func redactCookieValues(_ text: String) -> String {
