@@ -90,6 +90,7 @@ private struct TapeDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
     @State private var shareURL: URL?
+    @State private var attachAfterDismiss = false
 
     var body: some View {
         NavigationStack {
@@ -120,10 +121,11 @@ private struct TapeDetailView: View {
                     Button("Share PNG") {
                         shareURL = TapeImage.pngURL(entry)
                     }
+                    .accessibilityIdentifier("tape-share-png")
                 }
                 ToolbarItem(placement: .bottomBar) {
                     Button("Attach to report") {
-                        model.attachTapeToReport(entry)
+                        attachAfterDismiss = true
                         dismiss()
                     }
                 }
@@ -134,6 +136,12 @@ private struct TapeDetailView: View {
             )) {
                 if let shareURL {
                     ShareSheet(url: shareURL)
+                }
+            }
+            .onDisappear {
+                if attachAfterDismiss {
+                    attachAfterDismiss = false
+                    model.attachTapeToReport(entry)
                 }
             }
         }

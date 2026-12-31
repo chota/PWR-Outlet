@@ -27,10 +27,19 @@ struct FieldTestRootView: View {
         }
         .onAppear { model.start() }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in
-            model.showReporter = true
+            if ReporterPresenter.isShowing { return }
+            if model.showReporter {
+                ReporterPresenter.present(model: model)
+            } else {
+                model.showReporter = true
+            }
         }
-        .sheet(isPresented: $model.showReporter) {
-            ReporterSheet(model: model)
+        .onChange(of: model.showReporter) { _, show in
+            if show {
+                ReporterPresenter.present(model: model)
+            } else {
+                ReporterPresenter.dismiss()
+            }
         }
     }
 }

@@ -30,4 +30,17 @@ final class ShakeDetectionTests: XCTestCase {
         window.motionEnded(.motionShake, with: nil)
         wait(for: [expectation], timeout: 1)
     }
+
+    @MainActor
+    func testReporterPresenterFindsPresentedSheet() {
+        let root = UIViewController()
+        let sheet = UIViewController()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        root.present(sheet, animated: false)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertTrue(ReporterPresenter.topmostViewController(from: root) === sheet)
+        sheet.dismiss(animated: false)
+    }
 }

@@ -24,6 +24,7 @@
 		A1D3A06BFF10AD7151FF6614 /* PrinterLabScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */; };
 		C15B1E01660BB58406704A5A /* PrintersScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */; };
 		C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */; };
+		CAA8056990D8AD0465733A5C /* ReporterPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B54598A85F3D35B9B80E32 /* ReporterPresenter.swift */; };
 		47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */; };
 		660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10682CB1A234C9B020F8B913 /* StoreScreen.swift */; };
 		DE692E37D772564D8B588F08 /* TapeImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF59D70D7CB29F55638DDF12 /* TapeImage.swift */; };
@@ -66,6 +67,7 @@
 		D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrinterLabScreen.swift"; path = "App/PWROutlet/PrinterLabScreen.swift"; sourceTree = SOURCE_ROOT; };
 		8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrintersScreen.swift"; path = "App/PWROutlet/PrintersScreen.swift"; sourceTree = SOURCE_ROOT; };
 		2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptPreviewView.swift"; path = "App/PWROutlet/ReceiptPreviewView.swift"; sourceTree = SOURCE_ROOT; };
+		A3B54598A85F3D35B9B80E32 /* ReporterPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReporterPresenter.swift"; path = "App/PWROutlet/ReporterPresenter.swift"; sourceTree = SOURCE_ROOT; };
 		6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsScreen.swift"; path = "App/PWROutlet/SettingsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		10682CB1A234C9B020F8B913 /* StoreScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreScreen.swift"; path = "App/PWROutlet/StoreScreen.swift"; sourceTree = SOURCE_ROOT; };
 		EF59D70D7CB29F55638DDF12 /* TapeImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TapeImage.swift"; path = "App/PWROutlet/TapeImage.swift"; sourceTree = SOURCE_ROOT; };
@@ -151,6 +153,7 @@
 				D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */,
 				8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */,
 				2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */,
+				A3B54598A85F3D35B9B80E32 /* ReporterPresenter.swift */,
 				6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */,
 				10682CB1A234C9B020F8B913 /* StoreScreen.swift */,
 				EF59D70D7CB29F55638DDF12 /* TapeImage.swift */,
@@ -342,6 +345,7 @@
 				A1D3A06BFF10AD7151FF6614 /* PrinterLabScreen.swift in Sources */,
 				C15B1E01660BB58406704A5A /* PrintersScreen.swift in Sources */,
 				C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */,
+				CAA8056990D8AD0465733A5C /* ReporterPresenter.swift in Sources */,
 				47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */,
 				660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */,
 				DE692E37D772564D8B588F08 /* TapeImage.swift in Sources */,
