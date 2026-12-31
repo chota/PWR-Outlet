@@ -128,6 +128,33 @@ final class FieldTestModel: ObservableObject {
             usernameText = ""
             passwordText = ""
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing"),
+           ProcessInfo.processInfo.arguments.contains("-uitest-reset-tape") {
+            resetTapeForUITest()
+        }
+        #endif
+    }
+
+    /// UI-test only. Clears leftover Simulator tape rows and seeds one synthetic entry.
+    func resetTapeForUITest() {
+        #if DEBUG
+        tapeStore.clear()
+        let receipt = try? FieldReceipts.render(lines: ["PWR Outlet test"], widthDots: 256)
+        tapeStore.append(
+            TapeEntry(
+                id: "uitest-tape-entry",
+                printerLabel: TapeOnlyPrinter.label,
+                widthDots: receipt?.width ?? 256,
+                height: receipt?.height ?? 8,
+                bytesPerRow: receipt?.bytesPerRow ?? 32,
+                status: .tapeOnly,
+                title: "UI test",
+                packedRows: receipt?.packedRows ?? Data(repeating: 0, count: 32 * 8)
+            )
+        )
+        tapeEntries = tapeStore.snapshot()
+        #endif
     }
 
     static func forLaunch() -> FieldTestModel {
