@@ -92,7 +92,6 @@ struct PrintersScreen: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Printers")
             .onDisappear { model.stopDiscovery() }
         }

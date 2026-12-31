@@ -25,6 +25,7 @@ struct SettingsScreen: View {
                         .accessibilityIdentifier("pwr-password")
                     Button("Sign in") {
                         focusedField = nil
+                        KeyboardDismiss.resign()
                         model.signInPWR()
                     }
                     .disabled(model.signingIn)
@@ -96,7 +97,6 @@ struct SettingsScreen: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Settings")
         }
         .keyboardDoneToolbar($focusedField, fallbackWhenNumberPadFocused: numberPadFocused)

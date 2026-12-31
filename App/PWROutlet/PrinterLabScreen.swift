@@ -117,7 +117,6 @@ struct PrinterLabScreen: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Printer lab")
             .accessibilityIdentifier("toolkit.lab")
         }
