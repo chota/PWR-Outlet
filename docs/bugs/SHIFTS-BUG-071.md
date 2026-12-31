@@ -46,7 +46,7 @@ The form-wide tap gesture is removed. Keyboard dismissal stays on scroll and on 
 
 On the phone, Sign in taps did nothing. The shake hook swapped SwiftUI's window class with `object_setClass`, which can break window event handling on device.
 
-Shake detection now exchanges `UIWindow.motionEnded` once, posts `.deviceDidShake`, and calls the original implementation. The window keeps its own class. No view becomes first responder. The hook view does not take hits.
+Shake detection now lives on the app-owned window. See `docs/bugs/SHIFTS-BUG-072.md`.
 
 `StoreSignInTapUITests.testStoreSignInFiresAfterShakeHookIsInstalled` taps Store Sign in with empty fields and expects `Enter the PWR username and password.` after one tap.
 
