@@ -80,6 +80,7 @@ struct ReportsScreen: View {
             }
             .navigationTitle("Reports")
         }
+        .keyboardDoneToolbar()
     }
 
     private func reportImage(_ receipt: RenderedReceipt) -> CGImage? {
