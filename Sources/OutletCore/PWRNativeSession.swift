@@ -58,6 +58,16 @@ public enum PWRSessionStatus: Equatable, Sendable {
 }
 
 public enum PWRPageClassifier {
+    /// Success is a page past Login.aspx. A final URL still on Login.aspx is a failed sign-in,
+    /// even when the body has no password field. Matches the reference classifier.
+    public static func classify(_ html: String, url: URL?) -> PWRPageKind {
+        let kind = classify(html)
+        if kind == .ok, let path = url?.path.lowercased(), path.hasSuffix("/login.aspx") {
+            return .signIn
+        }
+        return kind
+    }
+
     public static func classify(_ html: String) -> PWRPageKind {
         let text = visibleText(html)
         let passwordFields = passwordInputCount(html)
@@ -70,7 +80,7 @@ public enum PWRPageClassifier {
         if matches(text, #"you.{0,3}ve\s+been\s+logged\s+out|pwr\s+logged\s+out|session\s+(has\s+)?(timed\s+out|expired)"#) {
             return .loggedOut
         }
-        if passwordFields == 1 || html.localizedCaseInsensitiveContains("txtUsername") {
+        if passwordFields == 1 {
             return .signIn
         }
         if matches(text, #"already\s+logged\s+in|another\s+session|logged\s+in\s+(from|on)\s+another"#) {
@@ -130,13 +140,79 @@ public enum PWRFormParser {
 
     public static func signInBody(html: String, username: String, password: String) -> Data {
         var fields = hiddenFields(in: html)
-        fields.append(("txtUsername", username))
-        fields.append(("txtPassword", password))
-        fields.append(("btnLogin", "Login"))
+        fields.append((inputName(html, idOrName: "txtUsername", fallback: "txtUsername"), username))
+        fields.append((passwordFieldName(html), password))
+        let button = submitButton(html)
+        fields.append((button.name, button.value))
         let encoded = fields.map { name, value in
             "\(escape(name))=\(escape(value))"
         }.joined(separator: "&")
         return Data(encoded.utf8)
+    }
+
+    public static func formAction(in html: String, fallback: String) -> String {
+        let pattern = #"<form\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return fallback }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        guard let match = regex.firstMatch(in: html, options: [], range: range),
+              let attrRange = Range(match.range(at: 1), in: html),
+              let action = attribute("action", in: String(html[attrRange])),
+              !action.isEmpty
+        else {
+            return fallback
+        }
+        if action.hasPrefix("http://") || action.hasPrefix("https://") || action.hasPrefix("/") {
+            return action
+        }
+        return "/PWR/" + action
+    }
+
+    private static func inputName(_ html: String, idOrName: String, fallback: String) -> String {
+        let pattern = #"<input\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return fallback }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html) else { continue }
+            let attrs = String(html[attrRange])
+            let name = attribute("name", in: attrs)
+            let id = attribute("id", in: attrs)
+            if name == idOrName || id == idOrName {
+                return name ?? fallback
+            }
+        }
+        return fallback
+    }
+
+    private static func passwordFieldName(_ html: String) -> String {
+        let pattern = #"<input\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return "txtPassword" }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html) else { continue }
+            let attrs = String(html[attrRange])
+            if attribute("type", in: attrs)?.lowercased() == "password" {
+                return attribute("name", in: attrs) ?? "txtPassword"
+            }
+        }
+        return "txtPassword"
+    }
+
+    private static func submitButton(_ html: String) -> (name: String, value: String) {
+        let pattern = #"<input\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return ("btnLogin", "Login")
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html) else { continue }
+            let attrs = String(html[attrRange])
+            let name = attribute("name", in: attrs)
+            let id = attribute("id", in: attrs)
+            if name == "btnLogin" || id == "btnLogin" {
+                return (name ?? "btnLogin", attribute("value", in: attrs) ?? "Login")
+            }
+        }
+        return ("btnLogin", "Login")
     }
 
     private static func attribute(_ name: String, in attrs: String) -> String? {
@@ -437,14 +513,24 @@ public actor PWRNativeSession {
     let baseURL: URL
     var session: URLSession
     let queue: PWRActionQueue
+    let diagnostics: DiagnosticsLog?
+    let requestTimeout: TimeInterval
     var login: PWRLogin?
     private var hiddenFieldsHTML = ""
     var generation = 0
 
-    public init(baseURL: URL, queue: PWRActionQueue, session: URLSession? = nil) {
+    public init(
+        baseURL: URL,
+        queue: PWRActionQueue,
+        session: URLSession? = nil,
+        diagnostics: DiagnosticsLog? = nil,
+        requestTimeout: TimeInterval = 25
+    ) {
         self.baseURL = baseURL
         self.queue = queue
         self.session = session ?? Self.makeSession()
+        self.diagnostics = diagnostics
+        self.requestTimeout = requestTimeout
     }
 
     private static func makeSession() -> URLSession {
@@ -484,32 +570,67 @@ public actor PWRNativeSession {
         if latched { return .latched }
         if explicit { userSignedOut = false }
         self.login = login
+        diagnostics?.write(category: "pwr", "sign-in start")
         await queue.markSignedIn()
         do {
             let page = try await get(path: "/PWR/Login.aspx")
             hiddenFieldsHTML = page.body
-            let kind = PWRPageClassifier.classify(page.body)
+            let kind = PWRPageClassifier.classify(page.body, url: page.url)
             if kind == .expiredPassword || kind == .changePassword || kind == .sessionConflict {
-                return latch(PWRPageClassifier.status(for: kind))
+                let status = latch(PWRPageClassifier.status(for: kind))
+                noteOutcome(status, kind: kind)
+                return status
             }
             let body = PWRFormParser.signInBody(html: page.body, username: login.username, password: login.password)
-            let posted = try await post(path: "/PWR/Login.aspx", body: body, contentType: "application/x-www-form-urlencoded")
+            let action = PWRFormParser.formAction(in: page.body, fallback: "/PWR/Login.aspx")
+            let posted = try await post(path: action, body: body, contentType: "application/x-www-form-urlencoded")
             let landed = try await followAfterSignIn(posted)
-            let landedKind = PWRPageClassifier.classify(landed.body)
+            let landedKind = PWRPageClassifier.classify(landed.body, url: landed.url)
             if landedKind != .ok {
-                return latch(PWRPageClassifier.status(for: landedKind == .signIn ? .signIn : landedKind))
+                let status = latch(PWRPageClassifier.status(for: landedKind))
+                noteOutcome(status, kind: landedKind)
+                return status
             }
             signedIn = true
             let listStatus = await loadAccessibleStores()
             if listStatus != .ok {
                 signedIn = false
+                noteOutcome(listStatus, kind: landedKind)
                 return listStatus
             }
+            noteOutcome(.ok, kind: landedKind)
             return .ok
         } catch {
-            if userSignedOut { return .loggedOut }
-            return latch(.signInFailed)
+            if userSignedOut {
+                diagnostics?.write(category: "pwr", "outcome signed out")
+                return .loggedOut
+            }
+            let status = Self.status(forSignInError: error)
+            if Self.shouldLatch(status) {
+                _ = latch(status)
+            }
+            diagnostics?.write(category: "pwr", "outcome \(PWRSignInCopy.message(for: status))")
+            return status
         }
+    }
+
+    private func noteOutcome(_ status: PWRSessionStatus, kind: PWRPageKind) {
+        diagnostics?.write(category: "pwr", "page \(kind.rawValue)")
+        diagnostics?.write(category: "pwr", "outcome \(PWRSignInCopy.message(for: status))")
+    }
+
+    private static func shouldLatch(_ status: PWRSessionStatus) -> Bool {
+        switch status {
+        case .signInFailed, .passwordExpired, .passwordChange, .sessionConflict, .pageError:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func status(forSignInError error: Error) -> PWRSessionStatus {
+        if let status = error as? PWRSessionStatus { return status }
+        return PWRSignInCopy.status(for: error)
     }
 
     public func clearLatchForEditOrRetry() {
@@ -674,15 +795,18 @@ public actor PWRNativeSession {
     }
 
     private func followAfterSignIn(_ posted: HTTPText) async throws -> HTTPText {
-        let kind = PWRPageClassifier.classify(posted.body)
+        let kind = PWRPageClassifier.classify(posted.body, url: posted.url)
         if kind != .ok && kind != .signIn {
             return posted
         }
-        if posted.body.localizedCaseInsensitiveContains("errorLabel") && kind == .signIn {
+        let path = posted.url.path.lowercased()
+        if !path.hasSuffix("/login.aspx") {
             return posted
         }
-        _ = try await get(path: "/PWR/default.aspx")
-        return try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1")
+        if posted.status == 302 || posted.status == 301 || posted.status == 303 {
+            return try await get(path: "/PWR/default.aspx")
+        }
+        return posted
     }
 
     private func latch(_ status: PWRSessionStatus) -> PWRSessionStatus {
@@ -730,23 +854,28 @@ public actor PWRNativeSession {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
-        request.timeoutInterval = 25
+        request.timeoutInterval = requestTimeout
         if let contentType {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         if record {
             requests.append(PWRRecordedRequest(method: method, url: url.absoluteString))
             let secrets = [login?.username, login?.password].compactMap { $0 }
-            logLines.append(PWRRedaction.redact("\(method) \(url.absoluteString)", secrets: secrets))
+            logLines.append(PWRRedaction.redact("\(method) \(url.path)", secrets: secrets))
         }
         let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        let finalURL = http?.url ?? url
+        if record {
+            diagnostics?.write(category: "pwr", "\(method) \(url.path) status \(status) landed \(finalURL.path)")
+        }
         let text = String(data: data, encoding: .utf8) ?? ""
         if !text.isEmpty, text.contains("<") {
             lastPageHTML = text
-            lastPagePath = url.path
+            lastPagePath = finalURL.path
         }
-        return HTTPText(data: data, body: text, status: status, url: (response as? HTTPURLResponse)?.url ?? url)
+        return HTTPText(data: data, body: text, status: status, url: finalURL)
     }
 
     public func fetchPageForKit(expectedStore: String) async -> PWRSessionStatus {

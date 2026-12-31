@@ -202,7 +202,7 @@ extension PWRNativeSession: PWRReportSession {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.httpBody = body
-        request.timeoutInterval = 25
+        request.timeoutInterval = requestTimeout
         if let contentType {
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
