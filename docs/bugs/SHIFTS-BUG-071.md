@@ -40,7 +40,7 @@ On the phone, Sign in still did nothing. The diagnostics log showed the app laun
 
 The Form on Store, Settings, and Printers had a tap gesture on the whole form to dismiss the keyboard. On iOS 17 and 18 that gesture can take the tap that should have pressed a button in the form. If a field was focused, the first tap only closed the keyboard.
 
-The form-wide tap gesture is removed. Keyboard dismissal stays on scroll and on the Done toolbar. Sign in clears focus and starts sign-in in the same tap, and the diagnostics log records `Sign in tapped` before any field check. `SignInTapUITests` taps Sign in once on Store and on Settings while the username field is focused, first with empty fields and then with a dummy login pointed at no server.
+The form-wide tap gesture is removed. Keyboard dismissal stays on scroll and on the Done toolbar. Sign in clears focus and starts sign-in in the same tap, and the diagnostics log records `Sign in tapped` before any field check. `SignInTapUITests` taps Sign in once on Store and on Settings while the username field is focused, first with empty fields and then with a dummy login pointed at no server. On iPhone the seven-tab layout puts Settings under More, so the test opens the Settings tab when it is on the tab bar, otherwise it opens More and then the Settings row.
 
 ## Part D: shake hook and Form taps
 
