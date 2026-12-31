@@ -260,7 +260,8 @@ final class FieldTestModel: ObservableObject {
         Task {
             defer { readingPWR = false }
             DiagnosticsLog.shared.append(category: "pwr", message: "Read Sales for store \(expected)")
-            if await pwr.signedIn == false {
+            let isSignedIn = await pwr.signedIn
+            if !isSignedIn {
                 pwrStatus = "Sign in to PWR first."
                 return
             }
@@ -350,7 +351,8 @@ final class FieldTestModel: ObservableObject {
             if let reportSessionOverride {
                 reader = reportSessionOverride
             } else {
-                if !signedOutGate.canRead || await pwr.signedIn == false {
+                let isSignedIn = await pwr.signedIn
+                if !signedOutGate.canRead || !isSignedIn {
                     reportGathering = false
                     reportMessage = "Sign in to PWR first."
                     return
