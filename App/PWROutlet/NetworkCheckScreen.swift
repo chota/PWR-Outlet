@@ -12,7 +12,6 @@ struct NetworkCheckScreen: View {
                     Text("Connection: \(model.networkSnapshot.pathLabel)")
                     Text("Wi-Fi IP: \(model.networkSnapshot.wifiIP)")
                     Text("Subnet mask: \(model.networkSnapshot.subnetMask)")
-                    Text("Router: \(model.networkSnapshot.router)")
                     Text("Local network: \(model.networkSnapshot.localNetwork)")
                     Button("Refresh network") { model.refreshNetwork() }
                     Button("Check local network") { model.checkLocalNetwork() }

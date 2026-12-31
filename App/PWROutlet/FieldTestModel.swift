@@ -31,7 +31,6 @@ final class FieldTestModel: ObservableObject {
     @Published var networkSnapshot = PhoneNetworkSnapshot(
         wifiIP: "Unavailable",
         subnetMask: "Unavailable",
-        router: "Unavailable",
         pathLabel: "Unknown",
         localNetwork: "Not checked yet"
     )

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Network
 import OutletCore
@@ -8,7 +9,6 @@ import Darwin
 struct PhoneNetworkSnapshot: Equatable {
     var wifiIP: String
     var subnetMask: String
-    var router: String
     var pathLabel: String
     var localNetwork: String
 }
@@ -34,7 +34,6 @@ enum DeviceNetworkInfo {
         return PhoneNetworkSnapshot(
             wifiIP: wifi?.ip ?? "Unavailable",
             subnetMask: wifi?.mask ?? "Unavailable",
-            router: defaultGateway() ?? "Unavailable",
             pathLabel: pathLabel,
             localNetwork: "Not checked yet"
         )
@@ -73,7 +72,7 @@ enum DeviceNetworkInfo {
                 let ip = ipv4String(addr)
                 var mask = "Unavailable"
                 if let netmask = current.pointee.ifa_netmask {
-                    mask = ipv4String(netmask)
+                    mask = ipv4String(netmask) ?? "Unavailable"
                 }
                 if let ip {
                     items.append(IPv4Info(name: name, ip: ip, mask: mask))
@@ -89,53 +88,6 @@ enum DeviceNetworkInfo {
         let result = getnameinfo(addr, socklen_t(addr.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
         guard result == 0 else { return nil }
         return String(cString: hostname)
-    }
-
-    private static func defaultGateway() -> String? {
-        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0]
-        var length = 0
-        guard sysctl(&mib, u_int(mib.count), nil, &length, nil, 0) == 0, length > 0 else {
-            return nil
-        }
-        var buffer = [UInt8](repeating: 0, count: length)
-        let status = buffer.withUnsafeMutableBytes { raw in
-            sysctl(&mib, u_int(mib.count), raw.baseAddress, &length, nil, 0)
-        }
-        guard status == 0 else { return nil }
-        var offset = 0
-        while offset + MemoryLayout<rt_msghdr>.size <= length {
-            let header = buffer.withUnsafeBytes { raw -> rt_msghdr in
-                raw.load(fromByteOffset: offset, as: rt_msghdr.self)
-            }
-            let messageLength = Int(header.rtm_msglen)
-            if messageLength <= 0 { break }
-            if header.rtm_flags & RTF_GATEWAY != 0 {
-                var cursor = offset + MemoryLayout<rt_msghdr>.size
-                var destination: String?
-                var gateway: String?
-                var addresses = header.rtm_addrs
-                for index in 0..<RTAX_MAX {
-                    let bit = Int32(1 << index)
-                    if addresses & bit == 0 { continue }
-                    guard cursor + MemoryLayout<sockaddr>.size <= length else { break }
-                    let family = buffer[cursor + 1]
-                    let size = Int(buffer[cursor])
-                    let step = size == 0 ? 4 : ((size + 3) & ~3)
-                    if family == UInt8(AF_INET), cursor + 8 <= length {
-                        let ip = "\(buffer[cursor + 4]).\(buffer[cursor + 5]).\(buffer[cursor + 6]).\(buffer[cursor + 7])"
-                        if index == RTAX_DST { destination = ip }
-                        if index == RTAX_GATEWAY { gateway = ip }
-                    }
-                    cursor += step
-                    addresses &= ~bit
-                }
-                if destination == "0.0.0.0", let gateway, gateway != "0.0.0.0" {
-                    return gateway
-                }
-            }
-            offset += messageLength
-        }
-        return nil
     }
 }
 
