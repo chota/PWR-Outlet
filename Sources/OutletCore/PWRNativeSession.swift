@@ -25,7 +25,6 @@ public enum PWRSessionStatus: Equatable, Sendable {
     case storeListUnavailable
     case storeListRefused
     case latched
-    case readOnlyRefused
     case unreadable(String)
 
     public var plainMessage: String {
@@ -52,8 +51,6 @@ public enum PWRSessionStatus: Equatable, Sendable {
             return "PWR refused the store list request (403)."
         case .latched:
             return "PWR sign-in is stopped. Edit the login or tap Try again."
-        case .readOnlyRefused:
-            return "That PWR request is not allowed."
         case .unreadable(let reason):
             return reason
         }
@@ -153,21 +150,59 @@ public enum PWRFormParser {
         return Data(encoded.utf8)
     }
 
-    public static func formAction(in html: String, fallback: String) -> String {
+    public static func formAction(in html: String, pageURL: URL, baseURL: URL, fallback: String) -> String {
         let pattern = #"<form\b([^>]*)>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return fallback }
         let range = NSRange(html.startIndex..<html.endIndex, in: html)
         guard let match = regex.firstMatch(in: html, options: [], range: range),
               let attrRange = Range(match.range(at: 1), in: html),
-              let action = attribute("action", in: String(html[attrRange])),
-              !action.isEmpty
+              let raw = attribute("action", in: String(html[attrRange])),
+              !raw.isEmpty
         else {
             return fallback
         }
-        if action.hasPrefix("http://") || action.hasPrefix("https://") || action.hasPrefix("/") {
-            return action
+        let action = decodeEntities(raw)
+        guard let resolved = URL(string: action, relativeTo: pageURL)?.absoluteURL,
+              resolved.host == baseURL.host,
+              resolved.path.hasPrefix("/PWR/")
+        else {
+            return fallback
         }
-        return "/PWR/" + action
+        guard let components = URLComponents(url: resolved, resolvingAgainstBaseURL: false) else { return fallback }
+        var path = components.percentEncodedPath
+        if let query = components.percentEncodedQuery, !query.isEmpty {
+            path += "?" + query
+        }
+        return path
+    }
+
+    static func decodeEntities(_ text: String) -> String {
+        var next = text
+        let named = [
+            "&amp;": "&", "&quot;": "\"", "&apos;": "'", "&#39;": "'",
+            "&lt;": "<", "&gt;": ">",
+        ]
+        for (entity, value) in named {
+            next = next.replacingOccurrences(of: entity, with: value)
+        }
+        guard let regex = try? NSRegularExpression(pattern: #"&#(x?[0-9A-Fa-f]+);"#) else { return next }
+        let range = NSRange(next.startIndex..<next.endIndex, in: next)
+        for match in regex.matches(in: next, options: [], range: range).reversed() {
+            guard let whole = Range(match.range, in: next),
+                  let digits = Range(match.range(at: 1), in: next)
+            else { continue }
+            let raw = String(next[digits])
+            let value: UInt32?
+            if raw.lowercased().hasPrefix("x") {
+                value = UInt32(raw.dropFirst(), radix: 16)
+            } else {
+                value = UInt32(raw)
+            }
+            if let value, let scalar = UnicodeScalar(value) {
+                next.replaceSubrange(whole, with: String(Character(scalar)))
+            }
+        }
+        return next
     }
 
     private static func inputName(_ html: String, idOrName: String, fallback: String) -> String {
@@ -314,42 +349,16 @@ public enum PWRStoreAccess {
 }
 
 public enum PWRFirewall {
-    public static let approvedPOSTPaths = [
-        "/PWR/Login.aspx",
-        "/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser",
-        "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
-        "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2",
-        "/PWR/KeysOrderDetail.aspx?RGID=2",
-        "/PWR/MobileJS/MobileKeys.aspx?RPT=75080&RGID=2",
-        "/PWR/KeysDailyLaborVariance.aspx?RGID=2",
-        "/PWR/DXXRDV.axd",
-        "/PWR/KeysLaborVariance.aspx?RGID=2",
-    ]
-
-    public static func allows(method: String, url: URL) -> Bool {
-        let verb = method.uppercased()
-        if verb == "GET" || verb == "HEAD" {
-            return isPWRPath(url)
-        }
-        guard verb == "POST" else { return false }
-        let exact = exactPath(url)
-        return approvedPOSTPaths.contains(exact)
+    /// Host and path scope only. This keeps the PWR session on the PWR host under /PWR/.
+    public static func allows(url: URL, host: String?) -> Bool {
+        guard let host, url.host == host else { return false }
+        let path = url.path
+        return path.hasPrefix("/PWR/") || path == "/PWR"
     }
 
     public static func isScoped(_ url: URL) -> Bool {
         let text = url.absoluteString
         return text.contains("sr_") || text.contains("scopeCode=") || text.contains("scope=")
-    }
-
-    private static func isPWRPath(_ url: URL) -> Bool {
-        url.path.hasPrefix("/PWR/") || url.path == "/PWR"
-    }
-
-    public static func exactPath(_ url: URL) -> String {
-        if let query = url.query, !query.isEmpty {
-            return url.path + "?" + query
-        }
-        return url.path
     }
 }
 
@@ -618,7 +627,7 @@ public actor PWRNativeSession {
                 return status
             }
             let body = PWRFormParser.signInBody(html: page.body, username: login.username, password: login.password)
-            let action = PWRFormParser.formAction(in: page.body, fallback: "/PWR/Login.aspx")
+            let action = PWRFormParser.formAction(in: page.body, pageURL: page.url, baseURL: baseURL, fallback: "/PWR/Login.aspx")
             let posted = try await post(path: action, body: body, contentType: "application/x-www-form-urlencoded")
             let landed = try await followAfterSignIn(posted)
             let landedKind = PWRPageClassifier.classify(landed.body, url: landed.url)
@@ -927,8 +936,8 @@ public actor PWRNativeSession {
         guard let url = Self.makeURL(path: path, baseURL: baseURL) else {
             throw PWRSessionStatus.unreadable("Bad PWR URL")
         }
-        guard PWRFirewall.allows(method: method, url: url) else {
-            throw PWRSessionStatus.readOnlyRefused
+        guard PWRFirewall.allows(url: url, host: baseURL.host) else {
+            throw PWRSessionStatus.unreadable("Bad PWR URL")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method

@@ -10,13 +10,13 @@ Settings had a Sign in button and no status line, so a tap from Settings showed 
 
 ## Fix
 
-Store and Settings both show `Signing in to PWR...` immediately, then `Signed in` or a plain reason. Sign in is disabled and a progress view is shown while the attempt runs. A second tap is ignored. Each explicit tap makes one attempt. A failed credential sign-in stays latched until the login is edited or Try again is tapped. Network, timeout, and read-only failures show their own reason and do not latch.
+Store and Settings both show `Signing in to PWR...` immediately, then `Signed in` or a plain reason. Sign in is disabled and a progress view is shown while the attempt runs. A second tap is ignored. Each explicit tap makes one attempt. A failed credential sign-in stays latched until the login is edited or Try again is tapped. Network and timeout failures show their own reason and do not latch.
 
 The sign-in POST sends every hidden field from Login.aspx, plus the username, password, and sign-in button names from that page. After the POST, success means the final URL is past Login.aspx and the page class is ok. Sign-in steps go to the diagnostics log under `pwr`: start, method and path, status code, page kind, and outcome. The log does not include credentials, cookies, query values, or page text.
 
 ## Tests
 
-`ShiftBug071Tests` covers a realistic Login.aspx fixture and the redirect chain, a wrong password with no second POST, a timeout, an offline host, a read-only refusal, Settings and Store status text, one sign-in for a double tap, and diagnostics redaction.
+`ShiftBug071Tests` covers a realistic Login.aspx fixture and the redirect chain, a wrong password with no second POST, a timeout, an offline host, Settings and Store status text, one sign-in for a double tap, and diagnostics redaction.
 
 ## Part B: reporter share
 
@@ -61,3 +61,15 @@ The store-list request did not send the headers PWR's own page sends: Accept, Co
 The store list, LogoutUser, and the grid callback now send those headers and the token. The store-list query stays `scopeCode=%22sr_selectmany%22`. If the token is missing after sign-in, the app loads the landed MobileKeys page once, then asks for the store list once. A 403 shows `PWR refused the store list request (403).` and the diagnostics log records the status code only. The token is not logged.
 
 PWR kit page fetches, DevExpress callbacks, Keys POSTs, and LogoutUser use the same header and token path. The token stays out of the diagnostics log, report bundles, debug snapshots, and the PWR kit request log.
+
+## Part F: the app's own firewall blocked the sign-in POST
+
+On the phone, Sign in showed `The request was blocked by the app's read-only rule.` The app refused its own sign-in POST.
+
+The real Login.aspx form action is relative and can include a query or HTML entities. The app turned that into a path the old POST allowlist did not recognize.
+
+Read-only POST allowlist removed by owner decision, 2026-12-30 9:41 PM CT.
+
+The form action is decoded, resolved against the Login.aspx page, and kept only when it stays on the PWR host under `/PWR/`. Otherwise the app posts to `/PWR/Login.aspx`. Requests stay on the PWR host under `/PWR/` so the session is not sent to another host. Diagnostics lines are flushed to disk as they are written.
+
+PWR kit requests use the same host and `/PWR/` scope.

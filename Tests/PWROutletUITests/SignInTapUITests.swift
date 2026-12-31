@@ -106,7 +106,6 @@ final class SignInTapUITests: XCTestCase {
                     || label.contains("did not answer in time")
                     || label.contains("Wrong username or password")
                     || label.contains("could not be read")
-                    || label.contains("read-only")
             }) {
                 return true
             }
