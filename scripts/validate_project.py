@@ -237,8 +237,8 @@ def main() -> None:
         if not (resources / name).is_file():
             fail(f"OutletCore resource missing: {name}")
     package_text = (ROOT / "Package.swift").read_text(encoding="utf-8")
-    if '.copy("Resources")' not in package_text:
-        fail("Package.swift does not copy OutletCore Resources")
+    if '.process("Resources")' not in package_text:
+        fail("Package.swift does not process OutletCore Resources")
 
     print("validate_project: passed")
     print(f"objects: {len(objects)}")
