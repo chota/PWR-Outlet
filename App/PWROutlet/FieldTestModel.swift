@@ -27,6 +27,7 @@ final class FieldTestModel: ObservableObject {
     @Published var passwordText = ""
     @Published var accessibleStores: [String] = []
     @Published var labHost = ""
+    @Published var labPort = "9100"
     @Published var labDriver: PrinterDriverKind = .escpos
     @Published var labMessage = ""
     @Published var portResults: [PortCheckResult] = []
