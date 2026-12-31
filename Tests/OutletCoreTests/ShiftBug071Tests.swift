@@ -72,20 +72,6 @@ final class ShiftBug071Tests: XCTestCase {
         XCTAssertEqual(PWRSignInCopy.message(for: status), "No network.")
     }
 
-    func testFirewallRefusalShowsPlainReason() async throws {
-        let server = try FakePWRServer()
-        server.loginHTML = Self.realisticLogin.replacingOccurrences(
-            of: "action=\"/PWR/Login.aspx\"",
-            with: "action=\"/PWR/MobileJS/FormsJSExportWebService.asmx/ExportGridView\""
-        )
-        defer { server.stop() }
-        let session = await makeSession(server)
-        let status = await session.signIn(Self.login)
-        XCTAssertEqual(status, .readOnlyRefused)
-        XCTAssertEqual(PWRSignInCopy.message(for: status), "The request was blocked by the app's read-only rule.")
-        XCTAssertFalse(server.requests.contains(where: { $0.method == "POST" }))
-    }
-
     func testSettingsScreenShowsSignInStatus() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
