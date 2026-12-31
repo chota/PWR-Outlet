@@ -108,9 +108,13 @@ final class FieldTestModel: ObservableObject {
     }
 
     func signOutPWR() {
-        web.signOut()
         salesLines = []
         pwrStatus = "Signed out of PWR. Sign in on the PWR page."
+        Task { await web.signOut() }
+    }
+
+    func useStoreForTesting(_ store: String) {
+        session.overrideStoreNumber = store
     }
 
     func startDiscovery() {

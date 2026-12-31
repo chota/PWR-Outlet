@@ -38,6 +38,33 @@ final class PWRReaderSimulatorTests: XCTestCase {
     }
 
     @MainActor
+    func testReadSalesDisabledWhileReadIsRunning() async throws {
+        let model = FieldTestModel()
+        model.useStoreForTesting("9001")
+        let bundle = Bundle(for: PWRReaderSimulatorTests.self)
+        let url = try XCTUnwrap(
+            bundle.url(forResource: "pwr-sales-9001", withExtension: "html")
+                ?? bundle.url(forResource: "pwr-sales-9001.html", withExtension: nil)
+        )
+        model.web.loadSynthetic(url)
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if (try? await model.web.evaluate("document.readyState")) == "complete" { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        XCTAssertFalse(model.readingPWR)
+        model.readPWR()
+        XCTAssertTrue(model.readingPWR, "Read Sales should disable while a read is running")
+        let finishBy = Date().addingTimeInterval(20)
+        while model.readingPWR && Date() < finishBy {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertFalse(model.readingPWR, "Read Sales should enable after the read finishes")
+        XCTAssertEqual(model.web.lastSales?.store, "9001")
+    }
+
+    @MainActor
     private func loadFixture(_ name: String, into web: PWRWebController) async throws {
         let bundle = Bundle(for: PWRReaderSimulatorTests.self)
         let url = bundle.url(forResource: name, withExtension: nil)

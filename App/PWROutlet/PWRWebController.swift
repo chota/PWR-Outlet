@@ -33,16 +33,26 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
         webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
 
-    func signOut() {
+    func signOut() async {
         lastSales = nil
+        await PWRActionQueue.shared.signOut()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        dataStore.removeData(ofTypes: types, modifiedSince: .distantPast) { [weak self] in
-            guard let self, let url = URL(string: NetworkHosts.pwrLoginURL) else { return }
-            self.webView.load(URLRequest(url: url))
+        await dataStore.removeData(ofTypes: types, modifiedSince: .distantPast)
+        if let url = URL(string: NetworkHosts.pwrLoginURL) {
+            webView.load(URLRequest(url: url))
         }
     }
 
     func readSales(expectedStore: String) async -> PWRReadOutcome {
+        if await PWRActionQueue.shared.isSignedOut {
+            let probe = try? await PWRActionQueue.shared.probe {
+                try await self.evaluate(PWRReaderScript.signedOutCheck)
+            }
+            if probe == "signedOut" || probe == nil {
+                return .signedOut
+            }
+            await PWRActionQueue.shared.markSignedIn()
+        }
         let reader = PWRSalesReader(queue: .shared, page: self)
         let outcome = await reader.read(expectedStore: expectedStore)
         if case .values(let values) = outcome {

@@ -91,10 +91,20 @@ public protocol PWRPageEvaluating: Sendable {
     func evaluate(_ script: String) async throws -> String
 }
 
+public enum PWRQueueError: Error, Equatable {
+    case cancelled
+    case signedOut
+    case timedOut
+}
+
 public actor PWRActionQueue {
     public static let minimumGapMilliseconds = 1050
+    public static let signOutStopCapMilliseconds = 2000
     private var lastStarted: Date?
     private var running = false
+    private var signedOut = false
+    private var epoch = 0
+    private var cancelRunning = false
     private let clock: PWRClock
 
     public static let shared = PWRActionQueue(clock: SystemPWRClock())
@@ -103,12 +113,55 @@ public actor PWRActionQueue {
         self.clock = clock
     }
 
-    public func perform<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
+    public var isSignedOut: Bool { signedOut }
+    public var isRunning: Bool { running }
+
+    public func markSignedIn() {
+        signedOut = false
+        cancelRunning = false
+    }
+
+    /// Sign out skips the spacing wait. Pending reads are cancelled, the
+    /// running action may finish or is stopped within 2 s, then the caller
+    /// loads the login page.
+    public func signOut() async {
+        signedOut = true
+        epoch += 1
+        let started = clock.now()
         while running {
+            let elapsed = clock.now().timeIntervalSince(started) * 1000
+            let remaining = Double(Self.signOutStopCapMilliseconds) - elapsed
+            if remaining <= 50 {
+                cancelRunning = true
+                break
+            }
+            await clock.sleep(milliseconds: min(20, Int((remaining - 50).rounded(.up))))
+        }
+    }
+
+    public func perform<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await perform(allowSignedOut: false, work)
+    }
+
+    /// Used only to see whether PWR is signed in again after Sign out.
+    public func probe<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await perform(allowSignedOut: true, work)
+    }
+
+    private func perform<T: Sendable>(allowSignedOut: Bool, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        if signedOut && !allowSignedOut { throw PWRQueueError.signedOut }
+        let myEpoch = epoch
+        while running {
+            if (!allowSignedOut && signedOut) || epoch != myEpoch { throw PWRQueueError.cancelled }
             await clock.sleep(milliseconds: 20)
         }
+        if (!allowSignedOut && signedOut) || epoch != myEpoch { throw PWRQueueError.cancelled }
         running = true
-        defer { running = false }
+        cancelRunning = false
+        defer {
+            running = false
+            cancelRunning = false
+        }
         if let lastStarted {
             let elapsed = clock.now().timeIntervalSince(lastStarted) * 1000
             let remaining = Double(Self.minimumGapMilliseconds) - elapsed
@@ -116,8 +169,21 @@ public actor PWRActionQueue {
                 await clock.sleep(milliseconds: Int(remaining.rounded(.up)))
             }
         }
+        if (!allowSignedOut && signedOut) || epoch != myEpoch || cancelRunning { throw PWRQueueError.cancelled }
         lastStarted = clock.now()
-        return try await work()
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                while !Task.isCancelled {
+                    if await self.cancelRunning { throw PWRQueueError.timedOut }
+                    await self.clock.sleep(milliseconds: 20)
+                }
+                throw PWRQueueError.cancelled
+            }
+            let value = try await group.next()!
+            group.cancelAll()
+            return value
+        }
     }
 }
 
@@ -262,6 +328,11 @@ public struct PWRSalesReader: Sendable {
                 return .mismatch(shown: values.store, expected: expectedStore)
             default:
                 return first
+            }
+        } catch let error as PWRQueueError {
+            switch error {
+            case .signedOut, .cancelled, .timedOut:
+                return .signedOut
             }
         } catch {
             return .unreadable("PWR couldn't be read.")
