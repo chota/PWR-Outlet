@@ -6,6 +6,11 @@ import UIKit
 
 struct ReportsScreen: View {
     @ObservedObject var model: FieldTestModel
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case unused
+    }
 
     var body: some View {
         NavigationStack {
@@ -80,7 +85,7 @@ struct ReportsScreen: View {
             }
             .navigationTitle("Reports")
         }
-        .keyboardDoneToolbar()
+        .keyboardDoneToolbar($focusedField)
     }
 
     private func reportImage(_ receipt: RenderedReceipt) -> CGImage? {

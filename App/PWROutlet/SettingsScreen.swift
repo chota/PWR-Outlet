@@ -89,7 +89,12 @@ struct SettingsScreen: View {
             .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Settings")
         }
-        .keyboardDoneToolbar($focusedField)
+        .keyboardDoneToolbar($focusedField, fallbackWhenNumberPadFocused: numberPadFocused)
+    }
+
+    private var numberPadFocused: Bool {
+        if case .goal = focusedField { return true }
+        return false
     }
 
     private func goalField(_ title: String, id: String, value: Double?, set: @escaping (Double?) -> Void) -> some View {
