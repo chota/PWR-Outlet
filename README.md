@@ -1,6 +1,6 @@
 # PWR Outlet
 
-iPhone app that calculates and renders a quarter-hour shift receipt, and in the L-080-T1 field-test build can look up the store, read PWR Sales, and print to receipt printers.
+iPhone app that calculates and renders a quarter-hour shift receipt. The field-test builds can look up the store, read PWR Sales, print to receipt printers, and run the in-store toolkit.
 
 Slice 1 builds the pure Swift core (`OutletCore`). L-080-T1 adds the field-test screens. Printed and previewed reports use only values read live from PWR in the current session.
 
@@ -28,7 +28,7 @@ Regenerate the Xcode project after source changes:
 python3 scripts/generate_project.py
 ```
 
-Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Automatic; pass `DEVELOPMENT_TEAM` at build time. See `docs/build-notes/L-080-T1.md`.
+Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Automatic; pass `DEVELOPMENT_TEAM` at build time. See `docs/build-notes/L-080-T1.md` and `docs/build-notes/L-080-T3.md`.
 
 ## Layout
 

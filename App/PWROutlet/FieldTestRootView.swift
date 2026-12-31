@@ -1,5 +1,6 @@
 import SwiftUI
 import OutletCore
+import UIKit
 
 struct FieldTestRootView: View {
     @StateObject private var model = FieldTestModel()
@@ -12,9 +13,48 @@ struct FieldTestRootView: View {
                 .tabItem { Label("PWR", systemImage: "globe") }
             PrintersScreen(model: model)
                 .tabItem { Label("Printers", systemImage: "printer") }
-            ReceiptPreviewView(model: model)
-                .tabItem { Label("Preview", systemImage: "doc") }
+            PrinterLabScreen(model: model)
+                .tabItem { Label("Lab", systemImage: "wrench") }
+            NetworkCheckScreen(model: model)
+                .tabItem { Label("Network", systemImage: "wifi") }
+            ToolsScreen(model: model)
+                .tabItem { Label("Tools", systemImage: "gear") }
         }
         .onAppear { model.start() }
+        .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in
+            model.showReporter = true
+        }
+        .sheet(isPresented: $model.showReporter) {
+            ReporterSheet(model: model)
+        }
+        .background(ShakeCatcher())
+    }
+}
+
+extension Notification.Name {
+    static let deviceDidShake = Notification.Name("pwroutlet.deviceDidShake")
+}
+
+struct ShakeCatcher: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> ShakeController {
+        ShakeController()
+    }
+
+    func updateUIViewController(_ uiViewController: ShakeController, context: Context) {}
+}
+
+final class ShakeController: UIViewController {
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        becomeFirstResponder()
+    }
+
+    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        if motion == .motionShake {
+            NotificationCenter.default.post(name: .deviceDidShake, object: nil)
+        }
+        super.motionEnded(motion, with: event)
     }
 }

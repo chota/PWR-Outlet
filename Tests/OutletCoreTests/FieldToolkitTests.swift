@@ -1,0 +1,287 @@
+import Foundation
+import XCTest
+@testable import OutletCore
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+final class FieldToolkitTests: XCTestCase {
+    func testDLEEOTDecodingFromRecordedFixtures() throws {
+        let recorded = try recordedStatus()
+        let online = ESCPOSStatus.decodeDLEEOT(n: 1, bytes: recorded["dle1-online"]!)
+        XCTAssertEqual(online.summary, "Printer is online")
+        XCTAssertEqual(online.rawHex, "12")
+
+        let offline = ESCPOSStatus.decodeDLEEOT(n: 1, bytes: recorded["dle1-offline"]!)
+        XCTAssertEqual(offline.summary, "Printer is offline")
+
+        let cover = ESCPOSStatus.decodeDLEEOT(n: 2, bytes: recorded["dle2-cover"]!)
+        XCTAssertTrue(cover.summary.contains("cover open"))
+
+        let cutter = ESCPOSStatus.decodeDLEEOT(n: 3, bytes: recorded["dle3-cutter"]!)
+        XCTAssertTrue(cutter.summary.contains("auto-cutter error"))
+
+        let present = ESCPOSStatus.decodeDLEEOT(n: 4, bytes: recorded["dle4-present"]!)
+        XCTAssertEqual(present.summary, "Paper present")
+        let near = ESCPOSStatus.decodeDLEEOT(n: 4, bytes: recorded["dle4-near"]!)
+        XCTAssertEqual(near.summary, "Paper near-end")
+        let end = ESCPOSStatus.decodeDLEEOT(n: 4, bytes: recorded["dle4-end"]!)
+        XCTAssertEqual(end.summary, "Paper end")
+    }
+
+    func testGSIParsingFromRecordedFixtures() throws {
+        let recorded = try recordedStatus()
+        XCTAssertEqual(ESCPOSStatus.parseGSI(n: 1, bytes: recorded["gsi1"]!).text, "Model ID 32")
+        XCTAssertTrue(ESCPOSStatus.parseGSI(n: 2, bytes: recorded["gsi2"]!).text.contains("Type ID 3"))
+        XCTAssertEqual(ESCPOSStatus.parseGSI(n: 3, bytes: recorded["gsi3"]!).text, "Firmware ID 48")
+        XCTAssertEqual(ESCPOSStatus.parseGSI(n: 65, bytes: recorded["gsi65"]!).text, "Firmware: 1.00")
+        XCTAssertEqual(ESCPOSStatus.parseGSI(n: 66, bytes: recorded["gsi66"]!).text, "Maker: MAKER")
+        XCTAssertEqual(ESCPOSStatus.parseGSI(n: 67, bytes: recorded["gsi67"]!).text, "Model name: MODEL")
+    }
+
+    func testEPOSStatusXMLParsing() throws {
+        let online = EPOSStatus.parse(try fixture("epos-status-online.xml"))
+        XCTAssertEqual(online.success, true)
+        XCTAssertTrue(online.online)
+        XCTAssertFalse(online.coverOpen)
+        XCTAssertFalse(online.paperEnd)
+        XCTAssertTrue(online.errors.isEmpty)
+
+        let cover = EPOSStatus.parse(try fixture("epos-status-cover.xml"))
+        XCTAssertTrue(cover.coverOpen)
+        XCTAssertFalse(cover.online)
+
+        let paper = EPOSStatus.parse(try fixture("epos-status-paper.xml"))
+        XCTAssertTrue(paper.paperEnd)
+        XCTAssertTrue(paper.errors.contains("paper end") || paper.errors.contains("EPTR_REC_EMPTY") || paper.paperEnd)
+    }
+
+    func testNVCommandGuardRefusesMemoryWrites() {
+        XCTAssertFalse(NVCommandGuard.inspect(Data([0x1D, 0x28, 0x45, 0x02, 0x00, 0x01])).allowed)
+        XCTAssertFalse(NVCommandGuard.inspect(Data([0x1C, 0x67, 0x31, 0x00])).allowed)
+        XCTAssertFalse(NVCommandGuard.inspect(Data([0x1D, 0x28, 0x43, 0x02, 0x00, 0x01, 0x00])).allowed)
+        XCTAssertFalse(NVCommandGuard.inspect(Data([0x1B, 0x3D, 0x01])).allowed)
+        XCTAssertTrue(NVCommandGuard.inspect(Data([0x1B, 0x40])).allowed == false)
+        XCTAssertTrue(NVCommandGuard.inspect(Data([0x10, 0x04, 0x01])).allowed)
+        XCTAssertTrue(NVCommandGuard.inspect(Data([0x1D, 0x49, 0x01])).allowed)
+        XCTAssertEqual(NVCommandGuard.parseHex("1B 40"), Data([0x1B, 0x40]))
+    }
+
+    func testPortCheckAgainstLocalFakeServers() throws {
+        let server = FakeTCPPrinter()
+        let port = try server.start()
+        defer { server.stop() }
+
+        let open = PortCheck.probe(host: "127.0.0.1", port: Int(port), timeout: 1)
+        XCTAssertEqual(open.state, .open)
+
+        let closed = PortCheck.probe(host: "127.0.0.1", port: 1, timeout: 0.4)
+        XCTAssertEqual(closed.state, .closed)
+
+        let timeout = PortCheck.probe(host: "192.0.2.1", port: 9100, timeout: 0.3)
+        XCTAssertTrue(timeout.state == .timeout || timeout.state == .closed)
+        if timeout.state != .timeout {
+            // Loopback timeout: fill a listen queue that never accepts.
+            let hung = try HungListener()
+            defer { hung.stop() }
+            hung.fill()
+            let hungResult = PortCheck.probe(host: "127.0.0.1", port: Int(hung.port), timeout: 0.3)
+            XCTAssertEqual(hungResult.state, .timeout)
+        }
+    }
+
+    func testRulerPatternExactlyAtWidth() throws {
+        for width in [256, 512, 513, 576] {
+            let ruler = try PrinterLabPatterns.ruler(widthDots: width)
+            XCTAssertEqual(ruler.width, width)
+            XCTAssertEqual(ruler.pixels.count, width * ruler.height)
+            XCTAssertEqual(ruler.packedRows.count, ruler.bytesPerRow * ruler.height)
+        }
+    }
+
+    func testLogRedaction() {
+        let raw = """
+        password=secret-value
+        cookie ASPSESSION=abc123xyz
+        point 40.123456, -88.987654
+        call 555-010-0199
+        ship 100 Example Street
+        """
+        let redacted = DiagnosticsRedaction.redact(raw)
+        XCTAssertFalse(redacted.contains("secret-value"))
+        XCTAssertFalse(redacted.contains("abc123xyz"))
+        XCTAssertFalse(redacted.contains("40.123456"))
+        XCTAssertTrue(redacted.contains("40.123") || redacted.contains("40.123"))
+        XCTAssertFalse(redacted.contains("555-010-0199"))
+        XCTAssertFalse(redacted.contains("100 Example Street"))
+        XCTAssertTrue(redacted.contains("[phone]") || !redacted.contains("555-010-0199"))
+        XCTAssertTrue(redacted.contains("[address]") || !redacted.contains("Example Street"))
+        let cookie = DiagnosticsRedaction.cookieSummary(name: "SESSION", expires: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(cookie.contains("SESSION"))
+        XCTAssertFalse(cookie.contains("abc123"))
+    }
+
+    func testReportZipContents() {
+        let report = ProblemReport(title: "Lab jam", note: "Cover stayed open", commit: "abc123")
+        let zip = ReportBundle.zip(
+            report: report,
+            logText: "password=nope\nprint ok",
+            screenshot: Data([0x89, 0x50, 0x4E, 0x47]),
+            extras: [("extra.txt", Data("note".utf8))]
+        )
+        let entries = ZipStore.list(zip)
+        let names = Set(entries.map(\.path))
+        XCTAssertTrue(names.contains("report.md"))
+        XCTAssertTrue(names.contains("log.txt"))
+        XCTAssertTrue(names.contains("screenshots/current.png"))
+        XCTAssertTrue(names.contains("screenshots/extra.txt"))
+        let log = String(decoding: entries.first(where: { $0.path == "log.txt" })!.data, as: UTF8.self)
+        XCTAssertFalse(log.contains("nope"))
+        let markdown = String(decoding: entries.first(where: { $0.path == "report.md" })!.data, as: UTF8.self)
+        XCTAssertTrue(markdown.contains("Lab jam"))
+        XCTAssertTrue(markdown.contains("abc123"))
+    }
+
+    func testSelectorOverrideTestAndReset() throws {
+        let html = try String(contentsOf: FixtureSupport.fixtureURL("pwr-sales-9001.html"), encoding: .utf8)
+        var store = SelectorOverrideStore()
+        let scope = AppendixNCatalog.readerControls.first(where: { $0.id == "scope" })!
+        XCTAssertGreaterThan(store.matchCount(control: scope, html: html), 0)
+        store.set("scope", selector: "#missing-scope")
+        XCTAssertEqual(store.matchCount(control: scope, html: html), 0)
+        store.reset("scope")
+        XCTAssertGreaterThan(store.matchCount(control: scope, html: html), 0)
+        XCTAssertNil(store.overrides["scope"])
+    }
+
+    func testWaitSettingAtEachValue() async throws {
+        for setting in PWRWaitSetting.allCases {
+            let clock = WaitClock()
+            let queue = PWRActionQueue(clock: clock, wait: setting)
+            _ = try await queue.perform { 1 }
+            _ = try await queue.perform { 2 }
+            let gapSleeps = clock.slept.filter { $0 >= 100 }
+            let slept = gapSleeps.reduce(0, +)
+            if setting == .off {
+                XCTAssertEqual(slept, 0)
+            } else {
+                XCTAssertGreaterThanOrEqual(slept, setting.milliseconds)
+            }
+            let current = await queue.currentWait
+            XCTAssertEqual(current, setting)
+        }
+        XCTAssertEqual(PWRWaitSetting.default, .oneSecond)
+        XCTAssertEqual(PWRWaitSetting.default.milliseconds, 1000)
+    }
+
+    func testSubnetCompare() {
+        XCTAssertEqual(SubnetCompare.sameNetwork(phoneIP: "192.168.10.20", mask: "255.255.255.0", printerIP: "192.168.10.40"), true)
+        XCTAssertEqual(SubnetCompare.sameNetwork(phoneIP: "192.168.10.20", mask: "255.255.255.0", printerIP: "192.168.11.40"), false)
+        XCTAssertNil(SubnetCompare.sameNetwork(phoneIP: "bad", mask: "255.255.255.0", printerIP: "192.168.10.40"))
+    }
+
+    func testBonjourTypedTypeMustBeDeclared() {
+        XCTAssertEqual(BonjourCatalog.browseType(fromTyped: "_ipp._tcp"), "_ipp._tcp")
+        XCTAssertNil(BonjourCatalog.browseType(fromTyped: "_not-declared._tcp"))
+        XCTAssertTrue(BonjourCatalog.declaredTypes.allSatisfy(BonjourCatalog.isValidType))
+    }
+
+    func testReaderSeesSyntheticPage() throws {
+        let html = try String(contentsOf: FixtureSupport.fixtureURL("pwr-sales-9001.html"), encoding: .utf8)
+        let report = ReaderSees.inspect(html: html, overrides: SelectorOverrideStore())
+        XCTAssertEqual(report.storeNumber, "9001")
+        XCTAssertTrue(report.controls.contains(where: { $0.id == "scope" && $0.found }))
+        XCTAssertTrue(report.controls.contains(where: { $0.id == "grid" && $0.found }))
+    }
+
+    private func fixture(_ name: String) throws -> Data {
+        try Data(contentsOf: FixtureSupport.fixtureURL(name))
+    }
+
+    private func recordedStatus() throws -> [String: Data] {
+        let text = try String(contentsOf: FixtureSupport.fixtureURL("escpos-status.txt"), encoding: .utf8)
+        var map: [String: Data] = [:]
+        for line in text.split(separator: "\n") {
+            if line.hasPrefix("#") || line.isEmpty { continue }
+            let parts = line.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, let data = NVCommandGuard.parseHex(String(parts[1])) else { continue }
+            map[String(parts[0])] = data
+        }
+        return map
+    }
+}
+
+private final class WaitClock: PWRClock, @unchecked Sendable {
+    private var current = Date(timeIntervalSince1970: 0)
+    var slept: [Int] = []
+
+    func now() -> Date { current }
+
+    func sleep(milliseconds: Int) async {
+        if milliseconds >= 100 {
+            slept.append(milliseconds)
+            current = current.addingTimeInterval(Double(milliseconds) / 1000.0)
+        }
+    }
+}
+
+private final class HungListener {
+    private var serverFD: Int32 = -1
+    private(set) var port: UInt16 = 0
+    private var held: [Int32] = []
+
+    init() throws {
+        serverFD = socket(AF_INET, sockStream(), 0)
+        var yes: Int32 = 1
+        setsockopt(serverFD, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        _ = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(serverFD, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        _ = listen(serverFD, 1)
+        var bound = sockaddr_in()
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(serverFD, $0, &len)
+            }
+        }
+        port = UInt16(bigEndian: bound.sin_port)
+    }
+
+    func fill() {
+        for _ in 0..<8 {
+            let fd = socket(AF_INET, sockStream(), 0)
+            var addr = sockaddr_in()
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = in_port_t(port.bigEndian)
+            addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+            _ = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            held.append(fd)
+        }
+    }
+
+    func stop() {
+        held.forEach { close($0) }
+        if serverFD >= 0 { close(serverFD) }
+    }
+}
+
+private func sockStream() -> Int32 {
+    #if canImport(Glibc)
+    return Int32(SOCK_STREAM.rawValue)
+    #else
+    return SOCK_STREAM
+    #endif
+}

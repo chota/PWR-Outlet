@@ -50,11 +50,12 @@ public protocol PrinterTransport: Sendable {
 public enum ESCPOSEncoder {
     public static let bandHeight = 256
 
-    public static func encode(receipt: RenderedReceipt, cut: Bool) -> Data {
+    public static func encode(receipt: RenderedReceipt, cut: Bool, bandHeight: Int = ESCPOSEncoder.bandHeight) -> Data {
         var data = Data()
         var row = 0
+        let band = max(8, bandHeight)
         while row < receipt.height {
-            let rows = min(bandHeight, receipt.height - row)
+            let rows = min(band, receipt.height - row)
             data.append(contentsOf: rasterBand(receipt: receipt, startRow: row, rowCount: rows))
             row += rows
         }
@@ -159,23 +160,24 @@ public enum PrinterJobSender {
         printer: SavedPrinter,
         transport: PrinterTransport,
         allowLoopback: Bool,
-        timeout: TimeInterval = 8
+        timeout: TimeInterval? = nil
     ) async -> PrinterSendResult {
         guard PrinterHostPolicy.isAllowed(printer.host, allowLoopback: allowLoopback) else {
             return .failed(.hostNotAllowed)
         }
+        let limit = timeout ?? printer.timeoutSeconds
         do {
             switch printer.driver {
             case .escpos:
-                let payload = ESCPOSEncoder.encode(receipt: receipt, cut: printer.cut)
-                try await transport.sendRaw(host: printer.host, port: printer.port, payload: payload, timeout: timeout)
+                let payload = ESCPOSEncoder.encode(receipt: receipt, cut: printer.cut, bandHeight: printer.bandHeight)
+                try await transport.sendRaw(host: printer.host, port: printer.port, payload: payload, timeout: limit)
                 return .sentUnconfirmed
             case .epos:
                 guard let url = EPOSEncoder.serviceURL(host: printer.host, port: printer.port) else {
                     return .failed(.hostNotAllowed)
                 }
                 let body = EPOSEncoder.encode(receipt: receipt, cut: printer.cut)
-                let response = try await transport.postXML(url: url, body: body, timeout: timeout)
+                let response = try await transport.postXML(url: url, body: body, timeout: limit)
                 return EPOSEncoder.parseResponse(response)
             }
         } catch let failure as PrinterFailure {

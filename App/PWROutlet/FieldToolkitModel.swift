@@ -1,0 +1,388 @@
+import Foundation
+import OutletCore
+import UIKit
+
+extension FieldTestModel {
+    func startToolkit() {
+        waitSetting = PWRWaitSetting.load()
+        Task { await PWRActionQueue.shared.setWait(waitSetting) }
+        overrides = loadOverrides()
+        web.overrides = overrides
+        reports = reportStore.load()
+        logLines = DiagnosticsLog.shared.snapshot()
+        DiagnosticsLog.shared.append(category: "app", message: "Toolkit ready")
+    }
+
+    func applyWait(_ setting: PWRWaitSetting) {
+        waitSetting = setting
+        setting.save()
+        Task { await PWRActionQueue.shared.setWait(setting) }
+        DiagnosticsLog.shared.append(category: "pwr", message: "Wait between PWR actions: \(setting.title)")
+    }
+
+    func runPortCheck() {
+        let host = labHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty else {
+            labMessage = "Enter one printer host."
+            return
+        }
+        labMessage = "Checking ports on that host…"
+        Task.detached {
+            let results = PortCheck.check(host: host, allowLoopback: false)
+            await MainActor.run {
+                self.portResults = results
+                self.labMessage = results.map(\.line).joined(separator: "\n")
+                DiagnosticsLog.shared.append(category: "network", message: "Port check \(host): \(self.labMessage)")
+            }
+        }
+    }
+
+    func runEPOSStatus() {
+        guard let printer = labPrinter() else { return }
+        labMessage = "Reading ePOS status…"
+        Task {
+            do {
+                let status = try await PrinterLabClient.queryEPOS(
+                    host: printer.host,
+                    port: printer.driver == .epos ? printer.port : 80,
+                    timeout: printer.timeoutSeconds
+                )
+                eposStatus = status
+                labMessage = status.plainLines.joined(separator: "\n")
+                DiagnosticsLog.shared.append(category: "printer", message: "ePOS status \(printer.label)")
+            } catch {
+                labMessage = PrinterJobSender.mapTransportError(error).plainMessage
+            }
+        }
+    }
+
+    func runESCPOSStatus() {
+        guard let printer = labPrinter() else { return }
+        labMessage = "Reading ESC/POS status…"
+        Task.detached {
+            do {
+                let lines = try PrinterLabClient.queryESCPOS(
+                    host: printer.host,
+                    port: 9100,
+                    timeout: printer.timeoutSeconds
+                )
+                await MainActor.run {
+                    self.labMessage = lines.joined(separator: "\n")
+                    DiagnosticsLog.shared.append(category: "printer", message: "ESC/POS status \(printer.label)")
+                }
+            } catch {
+                await MainActor.run {
+                    self.labMessage = PrinterJobSender.mapTransportError(error).plainMessage
+                }
+            }
+        }
+    }
+
+    func sendPattern(_ pattern: PrinterLabPattern) {
+        guard let printer = labPrinter() else { return }
+        labMessage = "Sending \(pattern.title)…"
+        Task {
+            let started = Date()
+            do {
+                let payload: Data
+                if printer.driver == .escpos {
+                    payload = try PrinterLabPatterns.escposJob(pattern: pattern, printer: printer, feedLines: feedLines)
+                } else {
+                    payload = try PrinterLabPatterns.eposJob(pattern: pattern, printer: printer, feedLines: feedLines)
+                }
+                let result = await PrinterLabClient.sendJob(printer: printer, payload: payload, allowLoopback: false)
+                let ms = Int(Date().timeIntervalSince(started) * 1000)
+                switch result {
+                case .printed:
+                    labMessage = "Printed \(pattern.title) on \(printer.label)."
+                case .sentUnconfirmed:
+                    labMessage = "Sent \(pattern.title) to \(printer.label)."
+                case .failed(let failure):
+                    labMessage = failure.plainMessage
+                case .unknown:
+                    labMessage = "The printer did not confirm the job."
+                }
+                DiagnosticsLog.shared.append(
+                    category: "printer",
+                    message: "Job \(pattern.title) \(payload.count) bytes, \(ms) ms, \(labMessage)"
+                )
+            } catch {
+                labMessage = "The pattern could not be built."
+            }
+        }
+    }
+
+    func sendRawConsole() {
+        guard rawConfirmed else {
+            labMessage = "Confirm the raw console before sending."
+            return
+        }
+        guard let printer = selectedSavedPrinter() else {
+            labMessage = "Choose a saved printer first."
+            return
+        }
+        guard let bytes = NVCommandGuard.parseHex(rawHex) else {
+            labMessage = "Enter hex bytes."
+            return
+        }
+        let verdict = NVCommandGuard.inspect(bytes)
+        guard verdict.allowed else {
+            labMessage = verdict.reason
+            DiagnosticsLog.shared.append(category: "printer", message: verdict.reason)
+            return
+        }
+        do {
+            try PrinterLabClient.sendRaw(host: printer.host, bytes: bytes, timeout: printer.timeoutSeconds)
+            let hex = ESCPOSStatus.hex(bytes)
+            rawHistory.insert(hex, at: 0)
+            labMessage = "Sent \(bytes.count) bytes to \(printer.label) on port 9100."
+            DiagnosticsLog.shared.append(category: "printer", message: "Raw console sent \(hex)")
+        } catch {
+            labMessage = PrinterJobSender.mapTransportError(error).plainMessage
+        }
+    }
+
+    func startBonjourBrowse(extraType: String?) {
+        var types = BonjourCatalog.declaredTypes
+        if let extraType, let typed = BonjourCatalog.browseType(fromTyped: extraType) {
+            if !types.contains(typed) { types.append(typed) }
+            labMessage = "Browsing declared types, including \(typed)."
+        } else if let extraType, !extraType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            labMessage = "That type is not declared, so it was not added to this browse."
+        }
+        findingPrinters = true
+        discovery.start(types: types) { [weak self] items in
+            Task { @MainActor in
+                self?.discovered = items
+                self?.bonjourItems = items
+            }
+        }
+    }
+
+    func refreshNetwork() {
+        let snap = DeviceNetworkInfo.snapshot(path: pathObserver.path)
+        networkSnapshot = snap
+        DiagnosticsLog.shared.append(category: "network", message: "Path \(snap.pathLabel), IP \(snap.wifiIP)")
+    }
+
+    func checkLocalNetwork() {
+        let host = labHost.isEmpty ? (printers.first?.host ?? "") : labHost
+        guard !host.isEmpty else {
+            networkSnapshot.localNetwork = "Add a printer or type a host, then check again."
+            return
+        }
+        networkSnapshot.localNetwork = DeviceNetworkInfo.probeLocalNetwork(host: host)
+    }
+
+    func runHTTPSChecks() {
+        httpsMessage = "Checking reachability…"
+        Task {
+            let pwr = await HTTPSCheck.check(label: "PWR", url: URL(string: NetworkHosts.pwrRootURL)!)
+            let lookup = await HTTPSCheck.check(label: "Store lookup", url: URL(string: NetworkHosts.storeLocatorOrigin)!)
+            httpsResults = [pwr, lookup]
+            httpsMessage = [pwr.line, lookup.line].joined(separator: "\n")
+            DiagnosticsLog.shared.append(category: "network", message: httpsMessage)
+        }
+    }
+
+    func runPrinterLatency() {
+        guard let printer = labPrinter() ?? printers.first else {
+            latencyMessage = "Choose a printer first."
+            return
+        }
+        latencyMessage = "Measuring printer latency…"
+        Task.detached {
+            let stats = PortCheck.latencyTries(host: printer.host, port: printer.port, tries: 10, timeout: printer.timeoutSeconds)
+            await MainActor.run {
+                self.latencyMessage = "Printer latency min \(stats.min) ms, avg \(stats.avg) ms, max \(stats.max) ms"
+                DiagnosticsLog.shared.append(category: "network", message: self.latencyMessage)
+            }
+        }
+    }
+
+    func sameNetworkHint() -> String {
+        guard let printer = labPrinter() ?? printers.first else {
+            return "Choose a printer to compare networks."
+        }
+        return SubnetCompare.hint(
+            phoneIP: networkSnapshot.wifiIP,
+            mask: networkSnapshot.subnetMask,
+            printerIP: printer.host
+        )
+    }
+
+    func refreshPWRKit() {
+        pwrPath = web.currentPathForToolbar()
+        Task {
+            signInState = await web.signInState()
+            cookieLines = await web.cookieSummaries()
+        }
+    }
+
+    func showReaderSees() {
+        Task {
+            if let report = await web.readerSees() {
+                readerSeesLines = report.lines
+            } else {
+                readerSeesLines = ["The page could not be inspected."]
+            }
+        }
+    }
+
+    func snapshotPage() {
+        Task {
+            let outline = await web.snapshotOutline()
+            let image = await web.snapshotImage()
+            lastSnapshotOutline = outline
+            lastSnapshotImage = image
+            let folder = reportStore.reportFolder("snapshots")
+            if let image {
+                try? image.write(to: folder.appendingPathComponent("page.png"))
+            }
+            try? outline.write(to: folder.appendingPathComponent("outline.txt"), atomically: true, encoding: .utf8)
+            kitMessage = "Snapshot saved on this phone only."
+            DiagnosticsLog.shared.append(category: "pwr", message: "Snapshot page saved locally")
+        }
+    }
+
+    func testOverride(_ control: AppendixNControl) {
+        let selector = overrides.selector(for: control)
+        Task {
+            let count = await web.testSelector(selector)
+            overrideTestMessage = "\(control.title): \(count) match\(count == 1 ? "" : "es")"
+        }
+    }
+
+    func saveOverride(_ control: AppendixNControl, selector: String) {
+        overrides.set(control.id, selector: selector)
+        persistOverrides()
+        web.overrides = overrides
+    }
+
+    func resetOverride(_ control: AppendixNControl) {
+        overrides.reset(control.id)
+        persistOverrides()
+        web.overrides = overrides
+        overrideTestMessage = "\(control.title) reset."
+    }
+
+    func clearPWRSession() {
+        // Same sign-out path as the Sign out button: queue cancel, live values
+        // cleared, then the login page. No separate session wipe.
+        signOutPWR()
+        cookieLines = []
+        readerSeesLines = []
+        kitMessage = "PWR session cleared."
+    }
+
+    func copyPWRURL() {
+        UIPasteboard.general.string = web.currentURLForLog()
+        kitMessage = "URL copied."
+    }
+
+    func refreshLog(filter: String) {
+        logFilter = filter
+        logLines = DiagnosticsLog.shared.filtered(category: filter == "All" ? nil : filter)
+    }
+
+    func clearLog() {
+        DiagnosticsLog.shared.clear()
+        logLines = []
+    }
+
+    func saveReport(title: String, note: String, includeScreenshot: Bool, screenshot: Data?, extras: [(String, Data)]) {
+        var report = ProblemReport(
+            title: title.isEmpty ? "Problem report" : title,
+            note: note,
+            includeScreenshot: includeScreenshot,
+            storeNumber: effectiveStoreNumber,
+            printerSummary: printers.map { "\($0.label) \($0.widthDots) dots \($0.driver.rawValue)" }.joined(separator: "; "),
+            appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0",
+            commit: BuildStamp.commit,
+            deviceModel: UIDevice.current.model,
+            systemVersion: UIDevice.current.systemVersion
+        )
+        let folder = reportStore.reportFolder(report.id)
+        if includeScreenshot, let screenshot {
+            let name = "current.png"
+            try? screenshot.write(to: folder.appendingPathComponent(name))
+            report.screenshotName = name
+        }
+        var extraNames: [String] = []
+        for extra in extras {
+            try? extra.1.write(to: folder.appendingPathComponent(extra.0))
+            extraNames.append(extra.0)
+        }
+        report.extraFiles = extraNames
+        reports.insert(report, at: 0)
+        reportStore.save(reports)
+        showReporter = false
+    }
+
+    func shareReport(_ report: ProblemReport) -> URL? {
+        let folder = reportStore.reportFolder(report.id)
+        let logText = DiagnosticsLog.shared.text(entries: DiagnosticsLog.shared.lastMinutes(30))
+        var screenshot: Data?
+        if let name = report.screenshotName {
+            screenshot = try? Data(contentsOf: folder.appendingPathComponent(name))
+        }
+        var extras: [(String, Data)] = []
+        for name in report.extraFiles {
+            if let data = try? Data(contentsOf: folder.appendingPathComponent(name)) {
+                extras.append((name, data))
+            }
+        }
+        let zip = ReportBundle.zip(report: report, logText: logText, screenshot: screenshot, extras: extras)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PWR-Outlet-report-\(report.id).zip")
+        try? zip.write(to: url)
+        if let index = reports.firstIndex(where: { $0.id == report.id }) {
+            reports[index].status = .shared
+            reportStore.save(reports)
+        }
+        return url
+    }
+
+    func labPrinter() -> SavedPrinter? {
+        if let printer = selectedSavedPrinter() {
+            var next = printer
+            let typed = labHost.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty { next.host = typed }
+            return next
+        }
+        let typed = labHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else {
+            labMessage = "Choose a saved printer or type one host."
+            return nil
+        }
+        return SavedPrinter(
+            label: "Typed host",
+            storeNumber: effectiveStoreNumber ?? "0000",
+            location: "Lab",
+            driver: labDriver,
+            host: typed,
+            port: labDriver == .escpos ? 9100 : 80
+        )
+    }
+
+    func selectedSavedPrinter() -> SavedPrinter? {
+        if let id = selectedPrinterID {
+            return printers.first(where: { $0.id == id })
+        }
+        return printers.first
+    }
+
+    private func persistOverrides() {
+        if let data = try? JSONEncoder().encode(overrides.overrides) {
+            UserDefaults.standard.set(data, forKey: "pwr-selector-overrides")
+        }
+    }
+
+    private func loadOverrides() -> SelectorOverrideStore {
+        guard let data = UserDefaults.standard.data(forKey: "pwr-selector-overrides"),
+              let dict = try? JSONDecoder().decode([String: String].self, from: data)
+        else {
+            return SelectorOverrideStore()
+        }
+        return SelectorOverrideStore(overrides: dict)
+    }
+}

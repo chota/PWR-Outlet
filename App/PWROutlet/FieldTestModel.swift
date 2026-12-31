@@ -16,12 +16,52 @@ final class FieldTestModel: ObservableObject {
     @Published var findingPrinters = false
     @Published var readingPWR = false
     @Published var manualDriver: PrinterDriverKind = .escpos
+    @Published var waitSetting: PWRWaitSetting = .default
+    @Published var labHost = ""
+    @Published var labDriver: PrinterDriverKind = .escpos
+    @Published var labMessage = ""
+    @Published var portResults: [PortCheckResult] = []
+    @Published var eposStatus: EPOSParsedStatus?
+    @Published var feedLines = 3
+    @Published var rawHex = ""
+    @Published var rawConfirmed = false
+    @Published var rawHistory: [String] = []
+    @Published var typedBonjour = ""
+    @Published var bonjourItems: [DiscoveredPrinter] = []
+    @Published var networkSnapshot = PhoneNetworkSnapshot(
+        wifiIP: "Unavailable",
+        subnetMask: "Unavailable",
+        router: "Unavailable",
+        pathLabel: "Unknown",
+        localNetwork: "Not checked yet"
+    )
+    @Published var httpsResults: [HTTPSCheckResult] = []
+    @Published var httpsMessage = ""
+    @Published var latencyMessage = ""
+    @Published var pwrPath = ""
+    @Published var signInState = "Unknown"
+    @Published var cookieLines: [String] = []
+    @Published var readerSeesLines: [String] = []
+    @Published var kitMessage = ""
+    @Published var lastSnapshotOutline = ""
+    @Published var lastSnapshotImage: Data?
+    @Published var overrides = SelectorOverrideStore()
+    @Published var overrideDrafts: [String: String] = [:]
+    @Published var overrideTestMessage = ""
+    @Published var logLines: [DiagnosticsEntry] = []
+    @Published var logFilter = "All"
+    @Published var reports: [ProblemReport] = []
+    @Published var showReporter = false
+    @Published var desktopLayout = true
+    @Published var pageZoom = 1.0
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
     let discovery = DevicePrinterDiscovery()
     let transport = DevicePrinterTransport()
     let web = PWRWebController()
+    let pathObserver = PathObserver()
+    let reportStore: FileReportStore
 
     private let printerStore: FilePrinterStore
     private let sessionStore: FileStoreSessionStore
@@ -34,6 +74,7 @@ final class FieldTestModel: ObservableObject {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         printerStore = FilePrinterStore(url: folder.appendingPathComponent("saved-printers.json"))
         sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
+        reportStore = FileReportStore(folder: folder.appendingPathComponent("reports", isDirectory: true))
     }
 
     var effectiveStoreNumber: String? {
@@ -51,6 +92,7 @@ final class FieldTestModel: ObservableObject {
         }
         refreshCachedHeadline()
         location.requestWhenInUse()
+        startToolkit()
     }
 
     func findStore() {
@@ -89,6 +131,7 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "Reading Sales…"
         Task {
             defer { readingPWR = false }
+            DiagnosticsLog.shared.append(category: "pwr", message: "Read Sales for store \(expected)")
             let outcome = await web.readSales(expectedStore: expected)
             switch outcome {
             case .signedOut:
@@ -246,6 +289,7 @@ final class FieldTestModel: ObservableObject {
             case .unknown:
                 printerMessage = "The printer did not confirm the job."
             }
+            DiagnosticsLog.shared.append(category: "printer", message: "Print \(printer.label): \(printerMessage)")
         } catch {
             printerMessage = "The receipt could not be rendered."
         }

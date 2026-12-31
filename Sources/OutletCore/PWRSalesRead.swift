@@ -98,19 +98,29 @@ public enum PWRQueueError: Error, Equatable {
 }
 
 public actor PWRActionQueue {
-    public static let minimumGapMilliseconds = 1050
+    /// Default gap matches the 1 s wait setting. Tests may still read this.
+    public static var minimumGapMilliseconds: Int { PWRWaitSetting.default.milliseconds }
     public static let signOutStopCapMilliseconds = 2000
     private var lastStarted: Date?
     private var running = false
     private var signedOut = false
     private var epoch = 0
     private var cancelRunning = false
+    private var waitSetting: PWRWaitSetting
     private let clock: PWRClock
 
     public static let shared = PWRActionQueue(clock: SystemPWRClock())
 
-    public init(clock: PWRClock) {
+    public init(clock: PWRClock, wait: PWRWaitSetting = .default) {
         self.clock = clock
+        self.waitSetting = wait
+    }
+
+    public var currentWait: PWRWaitSetting { waitSetting }
+    public var gapMilliseconds: Int { waitSetting.milliseconds }
+
+    public func setWait(_ setting: PWRWaitSetting) {
+        waitSetting = setting
     }
 
     public var isSignedOut: Bool { signedOut }
@@ -164,7 +174,7 @@ public actor PWRActionQueue {
         }
         if let lastStarted {
             let elapsed = clock.now().timeIntervalSince(lastStarted) * 1000
-            let remaining = Double(Self.minimumGapMilliseconds) - elapsed
+            let remaining = Double(waitSetting.milliseconds) - elapsed
             if remaining > 0 {
                 await clock.sleep(milliseconds: Int(remaining.rounded(.up)))
             }
@@ -307,10 +317,12 @@ public enum PWRSalesParser {
 public struct PWRSalesReader: Sendable {
     public var queue: PWRActionQueue
     public var page: PWRPageEvaluating
+    public var overrides: SelectorOverrideStore
 
-    public init(queue: PWRActionQueue, page: PWRPageEvaluating) {
+    public init(queue: PWRActionQueue, page: PWRPageEvaluating, overrides: SelectorOverrideStore = SelectorOverrideStore()) {
         self.queue = queue
         self.page = page
+        self.overrides = overrides
     }
 
     public func read(expectedStore: String) async -> PWRReadOutcome {
@@ -347,22 +359,22 @@ public struct PWRSalesReader: Sendable {
             return .signedOut
         }
         _ = try await queue.perform {
-            try await page.evaluate(PWRReaderScript.openRealTime)
+            try await page.evaluate(PWRReaderScript.openRealTime(overrides: overrides))
         }
         _ = try await queue.perform {
-            try await page.evaluate(PWRReaderScript.openSalesTab)
+            try await page.evaluate(PWRReaderScript.openSalesTab(overrides: overrides))
         }
         _ = try await queue.perform {
             try await page.evaluate(PWRReaderScript.openScope)
         }
         _ = try await queue.perform {
-            try await page.evaluate(PWRReaderScript.selectStore(expectedStore))
+            try await page.evaluate(PWRReaderScript.selectStore(expectedStore, overrides: overrides))
         }
         _ = try await queue.perform {
-            try await page.evaluate(PWRReaderScript.selectToday)
+            try await page.evaluate(PWRReaderScript.selectToday(overrides: overrides))
         }
         let json = try await queue.perform {
-            try await page.evaluate(PWRReaderScript.readSales)
+            try await page.evaluate(PWRReaderScript.readSales(overrides: overrides))
         }
         if json.contains("\"signedOut\":true") {
             return .signedOut
