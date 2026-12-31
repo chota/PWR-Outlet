@@ -375,7 +375,7 @@ final class OnDemandReportTests: XCTestCase {
         XCTAssertEqual(keysJSON.count, 0)
         let diagnostics = log.contents()
         XCTAssertTrue(diagnostics.contains("Keys Summary"))
-        XCTAssertTrue(diagnostics.contains("grid status 200"))
+        XCTAssertTrue(diagnostics.contains("reply bytes"))
         XCTAssertTrue(diagnostics.contains("store yes"))
         XCTAssertFalse(diagnostics.contains("csrf-fixture-token"))
         XCTAssertFalse(diagnostics.contains("$1,000"))
@@ -527,7 +527,7 @@ final class OnDemandReportTests: XCTestCase {
     func testPartialDailyMetricsShowsTheSectionReason() async throws {
         let server = try FakePWRServer()
         server.keysSummaryHTML = { request in
-            if request.contains("WeekToDate") || request.contains("Week%20to%20Date") {
+            if request.contains("BusWTD") {
                 return KeysFixturePages.keysSummary(store: "2801", singles: "", ext: "", load: "", wait: "", club: "")
             }
             return KeysFixturePages.keysSummary(store: "2801")
@@ -563,17 +563,87 @@ final class OnDemandReportTests: XCTestCase {
         }
         let posts = server.requests.filter { $0.method == "POST" && $0.url.contains("RPT=4") }
         XCTAssertFalse(posts.isEmpty)
-        XCTAssertTrue(posts.contains(where: { $0.body.contains("date-selection=Latest%20Date") }))
-        XCTAssertTrue(posts.contains(where: { $0.body.contains("customDateBegin=12%2F28%2F2026") }))
-        XCTAssertFalse(posts.contains(where: { $0.body.contains("date-selection=Latest Date") }))
+        XCTAssertTrue(posts.allSatisfy { !$0.url.contains("scopeCode") && !$0.url.contains("dateOptionName") })
+        let gets = server.requests.filter { $0.method == "GET" && $0.url.contains("RPT=4") }
+        XCTAssertTrue(gets.allSatisfy { $0.url == "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2" })
+        XCTAssertTrue(posts.contains(where: { ($0.body.removingPercentEncoding ?? $0.body).contains("BusLatest") }))
+        XCTAssertTrue(posts.contains(where: { ($0.body.removingPercentEncoding ?? $0.body).contains("BusCustom|12/28/2026:12/28/2026") }))
+        XCTAssertFalse(posts.contains(where: { $0.body.contains("date-selection") || $0.body.contains("scopeCode") || $0.body.contains("customDateBegin") }))
+        if let body = posts.first?.body {
+            let names = body.split(separator: "&").map { part -> String in
+                let raw = part.split(separator: "=", maxSplits: 1).first.map(String.init) ?? ""
+                return raw.removingPercentEncoding ?? raw
+            }
+            XCTAssertEqual(names, KeysGridCallback.fieldOrder)
+        }
+        XCTAssertEqual(posts.first?.headers["content-type"], "application/x-www-form-urlencoded; charset=UTF-8")
         let diagnostics = log.contents()
         XCTAssertTrue(diagnostics.contains("requested 12/28/2026"))
+        XCTAssertTrue(diagnostics.contains("option BusCustom"))
+        XCTAssertTrue(diagnostics.contains("args 9|9|sr_9999|9999|"))
         XCTAssertTrue(diagnostics.contains("fields "))
-        XCTAssertTrue(diagnostics.contains("date-selection"))
+        XCTAssertTrue(diagnostics.contains("CALLBACK proven-from-JS"))
+        XCTAssertTrue(diagnostics.contains("JS-state unproven"))
         XCTAssertTrue(diagnostics.contains("rows "))
         XCTAssertFalse(diagnostics.contains("csrf-fixture-token"))
         XCTAssertFalse(diagnostics.contains("$1,000"))
         XCTAssertFalse(diagnostics.contains("fixture-pass"))
+        XCTAssertFalse(diagnostics.contains("shell-view"))
+    }
+
+    func testKeysCallbackMatchesCustomRecipeForDecember28() {
+        let day = ReportCalendar.parseISODate("2026-12-28")!
+        let args = KeysGridCallback.args(report: 4, store: "2801", option: "BusCustom", begin: day, end: day)
+        XCTAssertEqual(args, "4|1|sr_2801|2801|BusCustom|12/28/2026:12/28/2026||||")
+        XCTAssertEqual(args.utf16.count, 52)
+        let callback = KeysGridCallback.callbackParam(args: args)
+        XCTAssertEqual(
+            callback,
+            "c0:KV|2;[];FR|2;-1;CT|2;{};CR|2;{};GB|72;14|CUSTOMCALLBACK52|4|1|sr_2801|2801|BusCustom|12/28/2026:12/28/2026||||;"
+        )
+    }
+
+    func testKeysCallbackMatchesLatestRecipe() {
+        let day = ReportCalendar.parseISODate("2027-01-05")!
+        let args = KeysGridCallback.args(report: 4, store: "2801", option: "BusLatest", begin: day, end: day)
+        XCTAssertEqual(args, "4|1|sr_2801|2801|BusLatest|1/5/2027:1/5/2027||||")
+        XCTAssertEqual(args.utf16.count, 48)
+        let callback = KeysGridCallback.callbackParam(args: args)
+        XCTAssertEqual(
+            callback,
+            "c0:KV|2;[];FR|2;-1;CT|2;{};CR|2;{};GB|68;14|CUSTOMCALLBACK48|4|1|sr_2801|2801|BusLatest|1/5/2027:1/5/2027||||;"
+        )
+    }
+
+    func testGridWithNoDateTextIsUnverified() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { _ in
+            "<div data-unverified-day=\"1\"></div>" + KeysFixturePages.keysSummary(store: "2801", club: "99.0")
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        XCTAssertEqual(outcome, .failed("Mon 12/28: PWR didn't say which day this is."))
+    }
+
+    func testPrintedDateDoesNotOverrideTheGridRange() async throws {
+        let server = try FakePWRServer()
+        server.keysSummaryHTML = { request in
+            let range = KeysFixturePages.callbackRange(from: request) ?? "1/5/2027"
+            return "<div>Printed 12/01/2026</div>" + KeysFixturePages.keysSummary(store: "2801", range: range)
+        }
+        defer { server.stop() }
+        let session = await signedIn(server)
+        let now = ISO8601DateFormatter().date(from: "2027-01-06T09:00:00-06:00")!
+        let gatherer = ReportGatherer(session: session, now: now)
+        let outcome = await gatherer.gather(kind: .clubTime, store: "2801", cancel: ReportCancelFlag(), progress: { _ in })
+        guard case .clubTime(let report) = outcome else {
+            return XCTFail("expected club time, got \(outcome)")
+        }
+        XCTAssertTrue(report.failedDays.isEmpty)
+        XCTAssertFalse(report.thisWeek.contains(where: { $0.cells.contains(.unreadable) && ReportCalendar.isoDate($0.date) <= "2027-01-05" }))
     }
 
     func testPrintPathEncodesPreviewBitmap() throws {

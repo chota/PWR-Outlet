@@ -122,6 +122,19 @@ public enum PWRPageClassifier {
 }
 
 public enum PWRFormParser {
+    public static func fieldValue(named name: String, in html: String) -> String? {
+        let pattern = #"<input\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html) else { continue }
+            let attrs = String(html[attrRange])
+            guard attribute("name", in: attrs) == name else { continue }
+            return attribute("value", in: attrs) ?? ""
+        }
+        return nil
+    }
+
     public static func hiddenFields(in html: String) -> [(String, String)] {
         let pattern = #"<input\b([^>]*)>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }

@@ -2,57 +2,72 @@
 
 ## What happened
 
-On phone build `8b6d0483`, the Club Time Report for the picked store printed a dash in every cell. The diagnostics log showed sign-in OK and the store list 200, then repeated cycles of `GET GetReportJSON?rptID=4...` returning 500, `GET MobileKeys.aspx?RPT=4&RGID=2&...` 200, and `POST MobileKeys.aspx?RPT=4&RGID=2` 200. About nine cycles ran over 30 seconds. The report finished with dashes and no error.
+On phone build `8b6d0483`, the Club Time Report for the picked store printed a dash in every cell. The diagnostics log showed sign-in OK and the store list 200, then repeated cycles of `GET GetReportJSON?rptID=4...` returning 500, `GET MobileKeys.aspx?RPT=4&RGID=2&...` 200, and `POST MobileKeys.aspx?RPT=4&RGID=2` 200. The report finished with dashes and no error.
+
+A later phone log from `7ec64f3b` showed, for every day including Latest Date, `rows 0`, `headers 0`, and no store row. The Keys POST shape was wrong.
 
 ## Root cause
 
-Keys Summary is `RPT=4&RGID=2`. `GetReportJSON` with `rptID=4` and no `dashID` is not a known JSON report, so a 500 there is expected. The Keys read still treated that call as a required pre-check.
+Keys Summary is `RPT=4&RGID=2`. `GetReportJSON` with `rptID=4` and no `dashID` is not a known JSON report, so a 500 there is expected.
 
-When the grid POST returned 200 but no row matched the picked store, the gatherer stored a missing day. Club Time then drew unreadable or empty cells and still showed a finished report.
+The grid is returned by a callback POST. The earlier read posted `scopeCode`, `date-selection`, `dateOptionName`, custom date fields, and `__CALLBACKPARAM=c0:`. The captured grid POST does not use those fields. The date option and dates travel inside `__CALLBACKPARAM`.
 
 ## Fix
 
-Keys reads no longer call `GetReportJSON`. A non-200 page or grid reply fails that day with a short reason such as `PWR error 500 on page` or `PWR error 500 on grid`.
+Keys reads no longer call `GetReportJSON`.
 
-If no Club Time day returns a parsed store row, the report stops with a plain error such as `Mon 12/28: PWR error 500 on grid`. If some days parse and others fail, each failed day is its own footer line with the day and the reason. A store row whose metric cells are all empty or dashes fails that day with `no data for this day`. After each grid read, a shown date range or as-of date that does not match the requested day fails with `PWR returned a different day`, so one day's data is not repeated across the report.
+The read GETs `/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2` with no extra query. It keeps `__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `__EVENTTARGET`, `__EVENTARGUMENT`, and `download_token_value_id` from the server HTML. It reads `#PwrDefaultScopeCode`, `#PwrDefaultScopeDesc`, `#PwrDefaultBeginDate`, `#PwrDefaultEndDate`, and `#PwrDefaultDateOption` into memory only.
 
-The Club Time footer grows with the number of lines, so failed-day lines do not overlap `Latest PWR day:`.
+The callback argument is `4|1|sr_<store>|<store>|<option>|<M/D/YYYY>:<M/D/YYYY>||||`, with no leading zeros. A single past day uses `BusCustom` with begin equal to end. Latest Date uses `BusLatest` and the default begin and end dates when `#PwrDefaultDateOption` is the latest option; otherwise it uses yesterday.
 
-Daily metrics that lose one section print that section's reason instead of a bare `couldn't read`.
+The POST uses the captured field order and `Content-Type: application/x-www-form-urlencoded; charset=UTF-8`. It does not send `scopeCode`, `date-selection`, `dateOptionName`, or custom date fields. State fields that JavaScript builds, and that the server HTML does not contain, are sent empty.
 
-The Keys POST body is `application/x-www-form-urlencoded`, with names and values percent-encoded.
+A non-200 page or grid reply fails that day with a short reason. An empty store row fails with `no data for this day`. A grid that does not say which day it is fails with `PWR didn't say which day this is.` A grid whose own range does not match the requested day fails with `PWR returned a different day`.
 
-Each day writes privacy-safe diagnostics: the requested date, the selected `#date-selection` label, the date-range label PWR shows (dates only), the posted field names only, and the row, header, and store-match counts. Cell values, names, page text, tokens, and cookies are not logged.
+Each request writes a privacy-safe diagnostics line: requested date, option name, args shape with digits replaced by 9, field names, reply bytes, row, header, and store-match counts, the date range shown (dates only), and whether each request detail is proven or unproven. Cell values, names, page text, tokens, cookies, and default-div values are not logged.
 
-## Date mechanics
+## Request details
 
-The Keys capture says yesterday is `Latest Date`. A single past day is `Custom` with begin equal to end.
+Labels match the Dec 31 capture file.
 
-## Request details: proven and unproven
+Proven-by-capture:
 
-Proven by batch2 C4:
+- `GET` and `POST` `/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2`. Query keys are only `RPT` and `RGID`.
+- The first GET has no `tr.dxgvDataRow`. The grid rows arrive in the POST reply, `text/plain`.
+- POST `Content-Type` is `application/x-www-form-urlencoded; charset=UTF-8`.
+- POST field names, in order: `__EVENTTARGET`, `__EVENTARGUMENT`, `__VIEWSTATE`, `__VIEWSTATEGENERATOR`, `ASPxGridViewMainReport`, `ASPxGridViewMainReport$DXContextMenu_Columns`, `ASPxGridViewMainReport$DXContextMenu_Rows`, `ASPxGridViewMainReport$DXContextMenu_GroupFooter`, `ASPxPopupControl1State`, `download_token_value_id`, `LegalMsgPopupState`, `DXScript`, `DXCss`, `__CALLBACKID`, `__CALLBACKPARAM`.
+- `__EVENTTARGET` and `__EVENTARGUMENT` were empty on the captured initial callback. `download_token_value_id` was present and empty.
+- The captured POST does not include `scopeCode`, `date-selection`, `dateOptionName`, or the custom date fields.
+- `__CALLBACKID` shape matches `ASPxGridViewMainReport`. Earlier saved callbacks sent that value.
+- `__CALLBACKPARAM` is the long callback string, not bare `c0:`.
+- Hidden defaults `#PwrDefaultScopeCode`, `#PwrDefaultBeginDate`, `#PwrDefaultEndDate`, and `#PwrDefaultDateOption` are present. `#PwrDefaultScopeDesc` is in earlier saved server HTML.
 
-- Keys Summary is `RPT=4&RGID=2`.
-- `#date-selection` visible labels include `Latest Date`, `Week to Date`, `Period Weeks to Date`, and `Custom`.
-- A single past day is chosen with Custom, and `#custom_date_begin_selector` and `#custom_date_end_selector` are set to the same day.
-- Filter `#row_type_selection` options are PCYA, PCWA, Order PCYA, and Order PCWA. The capture records the options, not which one is the default.
+Proven-by-capture (earlier):
 
-Proven by the 11:55 PM phone log:
+- Latest Date = `BusLatest`. Custom = `BusCustom`. Period Weeks to Date = `BusPTD`.
+- Store scope `sr_2801` with description `2801` was used on this endpoint for other reports.
+- A single day on the same endpoint used `BusCustom` with begin equal to end.
 
-- `GET GetReportJSON?rptID=4` returned 500.
-- `GET MobileKeys.aspx?RPT=4&RGID=2` returned 200.
-- `POST MobileKeys.aspx?RPT=4&RGID=2` returned 200, and the Club Time report still printed dashes.
+From-JS:
+
+- The inner argument is `rptID|isNewReport|scopeCode|displayText|dateOptionName|begin:end|summaryGroup|rowType|columnFilterName|columnFilterValue`.
+- Dates are `M/D/YYYY:M/D/YYYY` with no leading zeros.
+- `__CALLBACKPARAM` is `c0:KV|2;[];FR|2;-1;CT|2;{};CR|2;{};GB|<len>;14|CUSTOMCALLBACK<len>|<args>;`. Lengths are UTF-16 counts, before encoding.
+- A native client can send the Custom callback directly after the initial GET.
+- `#date-selection` is a menu, not a posted select. Custom dates are date boxes, not posted selector fields.
 
 Unproven. The next phone log will prove or disprove each of these:
 
-- `date-selection` posted values (the visible labels, versus some other posted value).
-- Custom-day field names actually accepted by the POST (`custom_date_begin_selector`, `custom_date_end_selector`, `customDateBegin`, `customDateEnd`).
-- `scopeCode` as `sr_<store>` on the Keys grid POST.
-- The row-type default posted with the grid.
-- `__CALLBACKPARAM` value `c0:`.
-
-The earlier `dateOptionName` field is still sent. It is also unproven.
+- A direct `BusCustom` or `BusLatest` callback for one store on Keys Summary. The Dec 31 capture recorded only the initial-load callback.
+- `isNewReport` staying `1` on later day reads of the same report.
+- Week to Date option value `BusWTD`.
+- Period-to-date begin date. The read currently sends the last Sunday as both begin and end.
+- Empty JavaScript state fields: `ASPxGridViewMainReport`, the three `$DXContextMenu_*` fields, `ASPxPopupControl1State`, `LegalMsgPopupState`, `DXScript`, and `DXCss`.
+- The row-type default. The callback sends that field empty.
+- Where the report's own date range appears in a live Keys Summary reply.
 
 ## Tests
 
-Synthetic fixtures cover a 500 on the old `GetReportJSON` pre-check, a MobileKeys page 500, a grid POST 500, an empty store row, a partial week with a reason per day, a grid for the wrong day, footer lines that do not overlap, form-encoded POST bodies, and the existing happy-path fixture pages.
+`testKeysCallbackMatchesCustomRecipeForDecember28` and `testKeysCallbackMatchesLatestRecipe` build the callback and compare it with the recipe, including lengths.
+
+Synthetic fixtures also cover a page 500, a grid 500, an empty store row, a partial week, a wrong day, a missing day label, a Printed date beside the grid range, form field order, and the happy-path pages.

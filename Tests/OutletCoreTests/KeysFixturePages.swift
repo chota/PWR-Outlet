@@ -15,7 +15,7 @@ enum KeysFixturePages {
         club: String = "10.5",
         range: String? = nil
     ) -> String {
-        let rangeLine = range.map { "<div>\($0)</div>" } ?? ""
+        let rangeLine = range.map { "<div id=\"report-date-range\">\($0)</div>" } ?? ""
         return """
         \(rangeLine)
         <table id="ASPxGridViewMainReport">
@@ -81,7 +81,7 @@ enum KeysFixturePages {
         let wtd = keys["wtd"] as! [String: Any]
         let ptd = keys["ptd"] as! [String: Any]
         return { request in
-            if request.contains("PeriodWeeksToDate") {
+            if request.contains("BusPTD") {
                 return keysSummary(
                     store: store,
                     orders: "",
@@ -93,7 +93,7 @@ enum KeysFixturePages {
                     range: ptd["range_shown"] as! String
                 )
             }
-            if request.contains("WeekToDate") {
+            if request.contains("BusWTD") {
                 return keysSummary(
                     store: store,
                     orders: wtd["order_count"] as! String,
@@ -146,17 +146,29 @@ enum KeysFixturePages {
     }
 
     static func dayKey(from request: String) -> String? {
-        if request.contains("LatestDate") {
-            return "2027-01-08"
-        }
-        let decoded = request.replacingOccurrences(of: "%2F", with: "/").replacingOccurrences(of: "%2f", with: "/")
-        guard let range = decoded.range(of: #"customDateBegin=(\d{2})/(\d{2})/(\d{4})"#, options: .regularExpression) else {
+        let decoded = request.removingPercentEncoding ?? request
+        guard let match = decoded.range(of: #"Bus(?:Latest|Custom)\|(\d{1,2})/(\d{1,2})/(\d{4}):"#, options: .regularExpression) else {
             return nil
         }
-        let stamp = String(decoded[range]).replacingOccurrences(of: "customDateBegin=", with: "")
-        let bits = stamp.split(separator: "/")
-        guard bits.count == 3 else { return nil }
-        return "\(bits[2])-\(bits[0])-\(bits[1])"
+        let stamp = String(decoded[match])
+        let bits = stamp.split(separator: "|").last?.split(separator: ":").first?.split(separator: "/") ?? []
+        guard bits.count == 3,
+              let month = Int(bits[0]),
+              let day = Int(bits[1])
+        else { return nil }
+        return String(format: "%@-%02d-%02d", String(bits[2]), month, day)
+    }
+
+    static func callbackRange(from request: String) -> String? {
+        let decoded = request.removingPercentEncoding ?? request
+        guard let match = decoded.range(of: #"\d{1,2}/\d{1,2}/\d{4}:\d{1,2}/\d{1,2}/\d{4}"#, options: .regularExpression) else {
+            return nil
+        }
+        let span = String(decoded[match])
+        let ends = span.split(separator: ":")
+        guard ends.count == 2 else { return nil }
+        if ends[0] == ends[1] { return String(ends[0]) }
+        return span.replacingOccurrences(of: ":", with: "-")
     }
 }
 

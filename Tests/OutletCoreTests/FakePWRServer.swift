@@ -190,7 +190,11 @@ final class FakePWRServer: @unchecked Sendable {
                     let html = loadAndGoHTML?(target + "\n" + body) ?? FakePWRPages.loadAndGo(store: keysStoreOnly ?? "2801")
                     return text(html, type: "text/plain")
                 }
-                let html = keysSummaryHTML?(target + "\n" + body) ?? FakePWRPages.keysSummary(store: keysStoreOnly ?? "2801")
+                var html = keysSummaryHTML?(target + "\n" + body) ?? FakePWRPages.keysSummary(store: keysStoreOnly ?? "2801")
+                if !html.contains("report-date-range"), !html.contains("data-unverified-day"),
+                   let range = KeysFixturePages.callbackRange(from: target + "\n" + body) {
+                    html = "<div id=\"report-date-range\">\(range)</div>" + html
+                }
                 return text(html, type: "text/plain")
             }
             if let only = gridStoreOnly {

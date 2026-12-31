@@ -69,10 +69,10 @@ public enum KeysDateScope: Equatable, Sendable {
 
     public var optionName: String {
         switch self {
-        case .latestDate: return "LatestDate"
-        case .weekToDate: return "WeekToDate"
-        case .periodWeeksToDate: return "PeriodWeeksToDate"
-        case .custom: return "Custom"
+        case .latestDate: return "BusLatest"
+        case .weekToDate: return "BusWTD"
+        case .periodWeeksToDate: return "BusPTD"
+        case .custom: return "BusCustom"
         }
     }
 
@@ -221,13 +221,70 @@ public enum KeysReportParse {
         }
     }
 
-    /// Dates only. Nil means the page showed no date range or as-of label.
+    /// The report's own range from the grid or callback reply. Nil means the reply did not say which day it is.
+    /// Dates elsewhere on the page, including a Printed line, are ignored.
+    public static func reportDateRange(in reply: String) -> String? {
+        if let params = lastParams(in: reply), let range = dateRange(in: params) {
+            return range
+        }
+        if let owned = elementText(reply, id: "report-date-range"), let range = dateRange(in: owned) ?? singleDate(in: owned) {
+            return range
+        }
+        if let gridRange = rangeBesideGrid(in: reply) {
+            return gridRange
+        }
+        return nil
+    }
+
     public static func shownDateLabel(in html: String) -> String? {
-        let text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        reportDateRange(in: html)
+    }
+
+    private static func lastParams(in reply: String) -> String? {
+        let pattern = #"cpDPZ_PWR_GRID_LASTPARAMS['\"]?\s*[:=]\s*['\"]([^'\"]+)['\"]"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(reply.startIndex..<reply.endIndex, in: reply)
+        guard let match = regex.firstMatch(in: reply, options: [], range: range),
+              let valueRange = Range(match.range(at: 1), in: reply)
+        else { return nil }
+        return String(reply[valueRange])
+    }
+
+    private static func elementText(_ html: String, id: String) -> String? {
+        let pattern = #"id=[\"']\#(id)[\"'][^>]*>([\s\S]*?)</"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        guard let match = regex.firstMatch(in: html, options: [], range: range),
+              let valueRange = Range(match.range(at: 1), in: html)
+        else { return nil }
+        return String(html[valueRange])
+            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func rangeBesideGrid(in reply: String) -> String? {
+        guard let table = reply.range(of: "id=\"ASPxGridViewMainReport\"", options: .caseInsensitive)
+                ?? reply.range(of: "id='ASPxGridViewMainReport'", options: .caseInsensitive)
+        else { return nil }
+        let before = String(reply[..<table.lowerBound])
+        let lines = before
+            .replacingOccurrences(of: "<[^>]+>", with: "\n", options: .regularExpression)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.lowercased().hasPrefix("printed") }
+        for line in lines.reversed() {
+            if let range = dateRange(in: line) ?? singleDate(in: line) {
+                return range
+            }
+        }
+        return nil
+    }
+
+    private static func dateRange(in text: String) -> String? {
         let patterns = [
-            #"\d{1,2}/\d{1,2}/\d{4}\s*[–-]\s*\d{1,2}/\d{1,2}/\d{4}"#,
+            #"\d{1,2}/\d{1,2}/\d{4}\s*[:–-]\s*\d{1,2}/\d{1,2}/\d{4}"#,
             #"\d{1,2}/\d{1,2}\s*[–-]\s*\d{1,2}/\d{1,2}"#,
-            #"\d{1,2}/\d{1,2}/\d{4}"#,
+            #"[A-Za-z]{3}\s+\d{1,2}/\d{1,2}\s*[–-]\s*[A-Za-z]{3}\s+\d{1,2}/\d{1,2}"#,
         ]
         for pattern in patterns {
             if let match = text.range(of: pattern, options: .regularExpression) {
@@ -235,6 +292,11 @@ public enum KeysReportParse {
             }
         }
         return nil
+    }
+
+    private static func singleDate(in text: String) -> String? {
+        guard let match = text.range(of: #"\d{1,2}/\d{1,2}/\d{4}"#, options: .regularExpression) else { return nil }
+        return String(text[match])
     }
 
     public static func shownDatesMatch(label: String, scope: KeysDateScope, day: Date) -> Bool {
@@ -298,12 +360,9 @@ public enum KeysReportParse {
     }
 
     public static func rangeShown(in html: String) -> String? {
-        let text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-        if let match = text.range(of: #"\d{1,2}/\d{1,2}\s*[–-]\s*\d{1,2}/\d{1,2}"#, options: .regularExpression) {
-            return String(text[match]).replacingOccurrences(of: " ", with: "")
-        }
-        if let match = text.range(of: #"Mon\s+\d{1,2}/\d{1,2}\s*[–-]\s*[A-Za-z]{3}\s+\d{1,2}/\d{1,2}"#, options: .regularExpression) {
-            return String(text[match])
+        guard let range = reportDateRange(in: html) else { return nil }
+        if range.contains("-") || range.contains("–") || range.contains(":") {
+            return range
         }
         return nil
     }

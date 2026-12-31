@@ -95,12 +95,10 @@ extension PWRNativeSession: PWRReportSession {
         do {
             if userSignedOut || started != generation { return .signedOut }
             let reportName = report == 710 ? "Load and Go" : "Keys Summary"
-            let dayLabel = scope.dayLabel
-            let query = keysQuery(store: expectedStore, scope: scope, report: report)
-            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2&\(query)"
+            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2"
             let page = try await keysGet(path: pagePath)
             rememberPage(page)
-            noteKeys("\(reportName) \(dayLabel) page status \(page.status)")
+            noteKeys("\(reportName) page status \(page.status)")
             if userSignedOut || started != generation { return .signedOut }
             if page.status != 200 {
                 return .failed("PWR error \(page.status) on page")
@@ -109,33 +107,29 @@ extension PWRNativeSession: PWRReportSession {
             if pageKind != .ok {
                 return mapKind(pageKind)
             }
-            let fields = PWRFormParser.hiddenFields(in: page.body)
-            var bodyFields = fields
-            bodyFields.append(("scopeCode", "sr_\(expectedStore)"))
-            bodyFields.append(("date-selection", scope.selectionLabel))
-            bodyFields.append(("dateOptionName", scope.optionName))
-            if let custom = scope.customDay {
-                let stamp = ReportCalendar.pwrDate(custom)
-                bodyFields.append(("custom_date_begin_selector", stamp))
-                bodyFields.append(("custom_date_end_selector", stamp))
-                bodyFields.append(("customDateBegin", stamp))
-                bodyFields.append(("customDateEnd", stamp))
-            }
-            bodyFields.append(("__CALLBACKPARAM", "c0:"))
+            let state = KeysGridCallback.pageState(from: page.body)
+            let dates = requestDates(scope: scope, day: day, state: state)
+            let args = KeysGridCallback.args(
+                report: report,
+                store: expectedStore,
+                option: scope.optionName,
+                begin: dates.begin,
+                end: dates.end
+            )
+            let callback = KeysGridCallback.callbackParam(args: args)
+            let bodyFields = KeysGridCallback.formFields(state: state, callbackParam: callback)
             let body = PWRFormParser.formBody(bodyFields)
             if userSignedOut || started != generation { return .signedOut }
             let grid = try await keysPost(
-                path: "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2",
+                path: pagePath,
                 body: body
             )
             if userSignedOut || started != generation { return .signedOut }
             let inspect = KeysReportParse.gridInspect(grid.body, expectedStore: expectedStore)
-            let pageDate = KeysReportParse.selectedDateOption(in: page.body)
-            let selected = pageDate == "none" ? inspect.selectedDate : pageDate
-            let shown = KeysReportParse.shownDateLabel(in: grid.body) ?? KeysReportParse.shownDateLabel(in: page.body) ?? "none"
+            let shown = KeysReportParse.reportDateRange(in: grid.body) ?? "none"
             let fieldNames = bodyFields.map(\.0).joined(separator: ",")
             noteKeys(
-                "\(reportName) requested \(ReportCalendar.pwrDate(day)) selected \(selected) range \(shown) fields \(fieldNames) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") grid status \(grid.status)"
+                "\(reportName) requested \(ReportCalendar.slashDate(day)) option \(scope.optionName) args \(KeysGridCallback.argsShape(args)) fields \(fieldNames) reply bytes \(inspect.bytes) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") range \(shown) GET proven POST-order proven CALLBACK proven-from-JS BusLatest proven-earlier BusCustom proven-earlier BusPTD proven-earlier BusWTD unproven JS-state unproven"
             )
             if grid.status != 200 {
                 return .failed("PWR error \(grid.status) on grid")
@@ -144,8 +138,13 @@ extension PWRNativeSession: PWRReportSession {
             if gridKind != .ok {
                 return mapKind(gridKind)
             }
-            if shown != "none", !KeysReportParse.shownDatesMatch(label: shown, scope: scope, day: day) {
-                return .failed("PWR returned a different day")
+            if report == 4 {
+                if shown == "none" {
+                    return .failed("PWR didn't say which day this is.")
+                }
+                if !KeysReportParse.shownDatesMatch(label: shown, scope: scope, day: dates.end) {
+                    return .failed("PWR returned a different day")
+                }
             }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
@@ -168,21 +167,24 @@ extension PWRNativeSession: PWRReportSession {
         diagnostics?.write(category: "pwr", message)
     }
 
-    private func keysQuery(store: String, scope: KeysDateScope, report: Int) -> String {
-        var parts = [
-            "rptID=\(report)",
-            "scopeCode=sr_\(store)",
-            "dateOptionName=\(scope.optionName)",
-            "date-selection=\(scope.selectionLabel.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? scope.selectionLabel)",
-        ]
-        if let day = scope.customDay {
-            let stamp = ReportCalendar.pwrDate(day)
-            parts.append("customDateBegin=\(stamp)")
-            parts.append("customDateEnd=\(stamp)")
-            parts.append("custom_date_begin_selector=\(stamp)")
-            parts.append("custom_date_end_selector=\(stamp)")
+    private func requestDates(scope: KeysDateScope, day: Date, state: KeysGridCallback.PageState) -> (begin: Date, end: Date) {
+        switch scope {
+        case .latestDate:
+            return KeysGridCallback.latestDates(state: state, yesterday: day)
+        case .custom(let custom):
+            return (custom, custom)
+        case .weekToDate:
+            return (ReportCalendar.mondayOfWeek(containing: day), day)
+        case .periodWeeksToDate:
+            let end = lastSunday(onOrBefore: day)
+            return (end, end)
         }
-        return parts.joined(separator: "&")
+    }
+
+    private func lastSunday(onOrBefore date: Date) -> Date {
+        let weekday = ReportCalendar.calendar.component(.weekday, from: date)
+        let back = weekday == 1 ? 0 : weekday - 1
+        return ReportCalendar.addDays(date, -back)
     }
 
     private func mapKind(_ kind: PWRPageKind) -> KeysReadOutcome {
@@ -199,6 +201,6 @@ extension PWRNativeSession: PWRReportSession {
     }
 
     private func keysPost(path: String, body: Data) async throws -> HTTPText {
-        try await post(path: path, body: body, contentType: "application/x-www-form-urlencoded", xhr: true)
+        try await post(path: path, body: body, contentType: "application/x-www-form-urlencoded; charset=UTF-8", xhr: true)
     }
 }
