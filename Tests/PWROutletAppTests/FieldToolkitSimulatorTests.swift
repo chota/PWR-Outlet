@@ -82,6 +82,17 @@ final class FieldToolkitSimulatorTests: XCTestCase {
         XCTAssertNil(model.reporterShareURL)
     }
 
+    func testBuildStampIsNotAHardcodedLiteral() {
+        XCTAssertNotEqual(BuildStamp.commit, "c6febb47")
+        XCTAssertNotEqual(BuildStamp.commit, "c6febb478b8f21c29590c6cc289164dc52d3c50e")
+        XCTAssertFalse(BuildStamp.commit.isEmpty)
+        let report = ProblemReport(title: "Stamp check", note: "Build stamp", commit: BuildStamp.commit)
+        let zip = ReportBundle.zip(report: report, logText: "ready", screenshot: nil, extras: [])
+        let markdown = String(decoding: ZipStore.list(zip).first(where: { $0.path == "report.md" })!.data, as: UTF8.self)
+        XCTAssertTrue(markdown.contains("- Commit: \(BuildStamp.commit)"))
+        XCTAssertFalse(markdown.contains("c6febb47"))
+    }
+
     func testReaderSeesSyntheticPage() throws {
         let html = try fixture("pwr-sales-9001.html")
         let report = ReaderSees.inspect(html: html, overrides: SelectorOverrideStore())

@@ -17,6 +17,9 @@ struct ToolsScreen: View {
                 NavigationLink("Receipt preview") { ReceiptPreviewView(model: model) }
                 NavigationLink("Debug snapshot") { DebugSnapshotPane(model: model) }
                 Button("Report a problem") { model.showReporter = true }
+                Text("Build \(BuildStamp.commit)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .navigationTitle("Tools")
             .accessibilityIdentifier("toolkit.tools")

@@ -172,6 +172,27 @@ final class FieldToolkitTests: XCTestCase {
         }
     }
 
+    func testBuildStampSourceHasNoHardcodedCommit() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(contentsOf: root.appendingPathComponent("App/PWROutlet/BuildStamp.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains("c6febb47"))
+        XCTAssertNil(source.range(of: #"[0-9a-f]{7,40}"#, options: .regularExpression))
+        XCTAssertTrue(source.contains("OutletCommit"))
+        XCTAssertTrue(source.contains("unknown"))
+    }
+
+    func testReportBundleIncludesBuildStampValue() throws {
+        let stamp = "156d565"
+        let report = ProblemReport(title: "Stamp check", note: "Build stamp", commit: stamp)
+        let zip = ReportBundle.zip(report: report, logText: "ready", screenshot: nil, extras: [])
+        let markdown = String(decoding: ZipStore.list(zip).first(where: { $0.path == "report.md" })!.data, as: UTF8.self)
+        XCTAssertTrue(markdown.contains("- Commit: \(stamp)"))
+        XCTAssertFalse(markdown.contains("c6febb47"))
+    }
+
     func testSavedReportsSortNewestFirst() {
         let older = ProblemReport(title: "Older", note: "", createdAt: Date(timeIntervalSince1970: 10))
         let newer = ProblemReport(title: "Newer", note: "", createdAt: Date(timeIntervalSince1970: 20))

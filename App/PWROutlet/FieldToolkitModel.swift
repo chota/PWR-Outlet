@@ -10,7 +10,7 @@ extension FieldTestModel {
         Task { await pwr.setOverrides(overrides) }
         reports = ReportShare.newestFirst(reportStore.load())
         logLines = DiagnosticsLog.shared.snapshot()
-        DiagnosticsLog.shared.append(category: "app", message: "Toolkit ready")
+        DiagnosticsLog.shared.append(category: "app", message: "Toolkit ready \(BuildStamp.commit)")
     }
 
     func applyWait(_ setting: PWRWaitSetting) {
