@@ -162,16 +162,14 @@ final class NativePWRSessionTests: XCTestCase {
         XCTAssertEqual(badStatus, .storeListUnavailable)
     }
 
-    func testNonApprovedMethodsAreRefused() {
-        let export = URL(string: "https://example.invalid/PWR/MobileJS/FormsJSExportWebService.asmx/ExportGridView")!
-        XCTAssertFalse(PWRFirewall.allows(method: "POST", url: export))
-        let write = URL(string: "https://example.invalid/PWR/MobileJS/FormsJSWebService.asmx/SubmitForm")!
-        XCTAssertFalse(PWRFirewall.allows(method: "POST", url: write))
-        let login = URL(string: "https://example.invalid/PWR/Login.aspx")!
-        XCTAssertTrue(PWRFirewall.allows(method: "POST", url: login))
-        let keys = URL(string: "https://example.invalid/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1")!
-        XCTAssertTrue(PWRFirewall.allows(method: "POST", url: keys))
-        XCTAssertFalse(PWRFirewall.allows(method: "PUT", url: login))
+    func testRequestsStayOnThePWRHostAndPath() {
+        let host = "example.invalid"
+        let login = URL(string: "https://example.invalid/PWR/Login.aspx?ReturnUrl=%2fPWR%2fdefault.aspx")!
+        XCTAssertTrue(PWRFirewall.allows(url: login, host: host))
+        let otherHost = URL(string: "https://other.invalid/PWR/Login.aspx")!
+        XCTAssertFalse(PWRFirewall.allows(url: otherHost, host: host))
+        let outside = URL(string: "https://example.invalid/other")!
+        XCTAssertFalse(PWRFirewall.allows(url: outside, host: host))
     }
 
     func testLogsContainNoCredentialBytes() async throws {

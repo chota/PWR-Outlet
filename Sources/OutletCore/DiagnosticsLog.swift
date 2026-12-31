@@ -29,6 +29,7 @@ public final class DiagnosticsLog: @unchecked Sendable {
         _ = try? handle.seekToEnd()
         if let data = line.data(using: .utf8) {
             try? handle.write(contentsOf: data)
+            try? handle.synchronize()
         }
     }
 
@@ -49,7 +50,6 @@ public enum PWRSignInCopy {
     public static let anotherSession = "Another session is open on this login."
     public static let errorPage = "PWR showed an error page."
     public static let storeList = "The store list could not be read."
-    public static let readOnly = "The request was blocked by the app's read-only rule."
 
     public static func message(for status: PWRSessionStatus) -> String {
         switch status {
@@ -67,8 +67,6 @@ public enum PWRSignInCopy {
             return storeList
         case .storeListRefused:
             return "PWR refused the store list request (403)."
-        case .readOnlyRefused:
-            return readOnly
         case .unreadable(let reason):
             return reason
         case .loggedOut:
