@@ -7,55 +7,85 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		804C2588277EA243F9B90082 /* BuildStamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14D76FCB1E1AE3B5A594FDCF /* BuildStamp.swift */; };
 		24C1B6B738B9E7C2EE2344BE /* DeviceLocationClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB750A5B1F21D55A76D8DE79 /* DeviceLocationClient.swift */; };
+		B055893C38645BCBA899D313 /* DeviceNetworkInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A045B49C6E1B0AEDD3566F /* DeviceNetworkInfo.swift */; };
 		F92BECE26C78F01260730C77 /* DevicePrinterDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C8E5C7533E7FDD60948761 /* DevicePrinterDiscovery.swift */; };
 		7AFDF437DB7E863EDDD42ECB /* DevicePrinterTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BD84AAAA7D38CE84883C930 /* DevicePrinterTransport.swift */; };
 		B9E93E9D598F2D24D3BB002F /* DeviceStoreLookupClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DD0E66E7884ED9BB0C46406 /* DeviceStoreLookupClient.swift */; };
 		EFD5854080EA57B3F3D99C28 /* FieldTestModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05759FE82BC2DC01E9BA634D /* FieldTestModel.swift */; };
 		090DFBA38655B1139F011915 /* FieldTestRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4517B160FBA54CA8BE4933B /* FieldTestRootView.swift */; };
+		975D4BDDF290E59CD45277B9 /* FieldToolkitModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9462FE69E003640A11CDF8 /* FieldToolkitModel.swift */; };
 		1A4B6BA4B87C0EDEC4E808AB /* KeyboardDismiss.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA3392FD669F03B74B9B80D7 /* KeyboardDismiss.swift */; };
 		BFDB278DE1CCD7DDBD5DC168 /* KeychainCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E74134CED1D6EE5E8B5CC5 /* KeychainCredentialStore.swift */; };
+		38CAA7265EF69C292974CD41 /* NetworkCheckScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6465E66F74C53F94E211940C /* NetworkCheckScreen.swift */; };
+		A476D00104675F1012B30E1A /* PWRKitScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FE1EC759F95F0AE39ED3DAC /* PWRKitScreen.swift */; };
 		D008903090C6F938D500602C /* PWROutletApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */; };
+		A1D3A06BFF10AD7151FF6614 /* PrinterLabScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */; };
 		C15B1E01660BB58406704A5A /* PrintersScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */; };
 		C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */; };
+		CAA8056990D8AD0465733A5C /* ReporterPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B54598A85F3D35B9B80E32 /* ReporterPresenter.swift */; };
 		47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */; };
 		660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10682CB1A234C9B020F8B913 /* StoreScreen.swift */; };
+		DE692E37D772564D8B588F08 /* TapeImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF59D70D7CB29F55638DDF12 /* TapeImage.swift */; };
+		CF5862AD1E0BC1336B53008F /* TapeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04F5E75470E574AFDF55CC7 /* TapeScreen.swift */; };
+		D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99456168534750D9D1F1955 /* ToolsScreen.swift */; };
 		7C97CBF4AE6FFD70341797C7 /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
+		3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */; };
 		EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */; };
 		2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */; };
+		E80CD02E0AABE6975D3ACD48 /* ShakeDetectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02E240E4F50A27A88CEE5540 /* ShakeDetectionTests.swift */; };
+		DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */ = {isa = PBXBuildFile; fileRef = C2D2B221F537393B7E084861 /* pwr-login.html */; };
 		FD535B759A0B91051A071FDB /* pwr-sales-9001.html in Resources */ = {isa = PBXBuildFile; fileRef = 412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */; };
 		36904C391202AFEF519CFF80 /* pwr-sales-9002.html in Resources */ = {isa = PBXBuildFile; fileRef = B16A52835D6F05F762315941 /* pwr-sales-9002.html */; };
-		DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */ = {isa = PBXBuildFile; fileRef = C2D2B221F537393B7E084861 /* pwr-login.html */; };
+		E430798F8FB6258962A4D99C /* pwr-sales-renamed.html in Resources */ = {isa = PBXBuildFile; fileRef = 4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */; };
 		B9C93F114CAD108C46DCE66E /* OutletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF17104A4E54A9A82A5F0AE0 /* OutletCore */; };
 		CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */; };
+		CE659A7FFFF70EB3CE38C445 /* ShakeReporterUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95769B860634EB31AB3BC928 /* ShakeReporterUITests.swift */; };
 		7DD77BEA4DA5E2C0DAD9679E /* SignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05DF3B7D87952F7929606718 /* SignInTapUITests.swift */; };
+		2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		3103DF99C2D76A89734CF155 /* PWROutlet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PWROutlet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		10B51B51B66A039075975F78 /* PWROutletAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		69FE9C4FD4628D5B29B592B7 /* PWROutletUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PWROutletUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		14D76FCB1E1AE3B5A594FDCF /* BuildStamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BuildStamp.swift"; path = "App/PWROutlet/BuildStamp.swift"; sourceTree = SOURCE_ROOT; };
 		AB750A5B1F21D55A76D8DE79 /* DeviceLocationClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DeviceLocationClient.swift"; path = "App/PWROutlet/DeviceLocationClient.swift"; sourceTree = SOURCE_ROOT; };
+		F4A045B49C6E1B0AEDD3566F /* DeviceNetworkInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DeviceNetworkInfo.swift"; path = "App/PWROutlet/DeviceNetworkInfo.swift"; sourceTree = SOURCE_ROOT; };
 		A2C8E5C7533E7FDD60948761 /* DevicePrinterDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DevicePrinterDiscovery.swift"; path = "App/PWROutlet/DevicePrinterDiscovery.swift"; sourceTree = SOURCE_ROOT; };
 		0BD84AAAA7D38CE84883C930 /* DevicePrinterTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DevicePrinterTransport.swift"; path = "App/PWROutlet/DevicePrinterTransport.swift"; sourceTree = SOURCE_ROOT; };
 		3DD0E66E7884ED9BB0C46406 /* DeviceStoreLookupClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DeviceStoreLookupClient.swift"; path = "App/PWROutlet/DeviceStoreLookupClient.swift"; sourceTree = SOURCE_ROOT; };
 		05759FE82BC2DC01E9BA634D /* FieldTestModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldTestModel.swift"; path = "App/PWROutlet/FieldTestModel.swift"; sourceTree = SOURCE_ROOT; };
 		C4517B160FBA54CA8BE4933B /* FieldTestRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldTestRootView.swift"; path = "App/PWROutlet/FieldTestRootView.swift"; sourceTree = SOURCE_ROOT; };
+		AD9462FE69E003640A11CDF8 /* FieldToolkitModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldToolkitModel.swift"; path = "App/PWROutlet/FieldToolkitModel.swift"; sourceTree = SOURCE_ROOT; };
 		EA3392FD669F03B74B9B80D7 /* KeyboardDismiss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismiss.swift"; path = "App/PWROutlet/KeyboardDismiss.swift"; sourceTree = SOURCE_ROOT; };
 		89E74134CED1D6EE5E8B5CC5 /* KeychainCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainCredentialStore.swift"; path = "App/PWROutlet/KeychainCredentialStore.swift"; sourceTree = SOURCE_ROOT; };
+		6465E66F74C53F94E211940C /* NetworkCheckScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NetworkCheckScreen.swift"; path = "App/PWROutlet/NetworkCheckScreen.swift"; sourceTree = SOURCE_ROOT; };
+		4FE1EC759F95F0AE39ED3DAC /* PWRKitScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWRKitScreen.swift"; path = "App/PWROutlet/PWRKitScreen.swift"; sourceTree = SOURCE_ROOT; };
 		203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWROutletApp.swift"; path = "App/PWROutlet/PWROutletApp.swift"; sourceTree = SOURCE_ROOT; };
+		D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrinterLabScreen.swift"; path = "App/PWROutlet/PrinterLabScreen.swift"; sourceTree = SOURCE_ROOT; };
 		8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PrintersScreen.swift"; path = "App/PWROutlet/PrintersScreen.swift"; sourceTree = SOURCE_ROOT; };
 		2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptPreviewView.swift"; path = "App/PWROutlet/ReceiptPreviewView.swift"; sourceTree = SOURCE_ROOT; };
+		A3B54598A85F3D35B9B80E32 /* ReporterPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReporterPresenter.swift"; path = "App/PWROutlet/ReporterPresenter.swift"; sourceTree = SOURCE_ROOT; };
 		6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsScreen.swift"; path = "App/PWROutlet/SettingsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		10682CB1A234C9B020F8B913 /* StoreScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreScreen.swift"; path = "App/PWROutlet/StoreScreen.swift"; sourceTree = SOURCE_ROOT; };
+		EF59D70D7CB29F55638DDF12 /* TapeImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TapeImage.swift"; path = "App/PWROutlet/TapeImage.swift"; sourceTree = SOURCE_ROOT; };
+		B04F5E75470E574AFDF55CC7 /* TapeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TapeScreen.swift"; path = "App/PWROutlet/TapeScreen.swift"; sourceTree = SOURCE_ROOT; };
+		D99456168534750D9D1F1955 /* ToolsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ToolsScreen.swift"; path = "App/PWROutlet/ToolsScreen.swift"; sourceTree = SOURCE_ROOT; };
 		98817DE51F0835E77169375A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "App/PWROutlet/Info.plist"; sourceTree = SOURCE_ROOT; };
+		02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FieldToolkitSimulatorTests.swift"; path = "Tests/PWROutletAppTests/FieldToolkitSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainSimulatorTests.swift"; path = "Tests/PWROutletAppTests/KeychainSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
 		5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PWRReaderSimulatorTests.swift"; path = "Tests/PWROutletAppTests/PWRReaderSimulatorTests.swift"; sourceTree = SOURCE_ROOT; };
+		02E240E4F50A27A88CEE5540 /* ShakeDetectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShakeDetectionTests.swift"; path = "Tests/PWROutletAppTests/ShakeDetectionTests.swift"; sourceTree = SOURCE_ROOT; };
+		C2D2B221F537393B7E084861 /* pwr-login.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-login.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-login.html"; sourceTree = SOURCE_ROOT; };
 		412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9001.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html"; sourceTree = SOURCE_ROOT; };
 		B16A52835D6F05F762315941 /* pwr-sales-9002.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-9002.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html"; sourceTree = SOURCE_ROOT; };
-		C2D2B221F537393B7E084861 /* pwr-login.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-login.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-login.html"; sourceTree = SOURCE_ROOT; };
+		4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = "pwr-sales-renamed.html"; path = "Tests/PWROutletAppTests/Fixtures/pwr-sales-renamed.html"; sourceTree = SOURCE_ROOT; };
 		961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeyboardDismissUITests.swift"; path = "Tests/PWROutletUITests/KeyboardDismissUITests.swift"; sourceTree = SOURCE_ROOT; };
+		95769B860634EB31AB3BC928 /* ShakeReporterUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShakeReporterUITests.swift"; path = "Tests/PWROutletUITests/ShakeReporterUITests.swift"; sourceTree = SOURCE_ROOT; };
 		05DF3B7D87952F7929606718 /* SignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SignInTapUITests.swift"; path = "Tests/PWROutletUITests/SignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
+		5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StoreSignInTapUITests.swift"; path = "Tests/PWROutletUITests/StoreSignInTapUITests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -106,27 +136,42 @@
 		CF8D0BD4B75E8C2C174692A5 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				14D76FCB1E1AE3B5A594FDCF /* BuildStamp.swift */,
 				AB750A5B1F21D55A76D8DE79 /* DeviceLocationClient.swift */,
+				F4A045B49C6E1B0AEDD3566F /* DeviceNetworkInfo.swift */,
 				A2C8E5C7533E7FDD60948761 /* DevicePrinterDiscovery.swift */,
 				0BD84AAAA7D38CE84883C930 /* DevicePrinterTransport.swift */,
 				3DD0E66E7884ED9BB0C46406 /* DeviceStoreLookupClient.swift */,
 				05759FE82BC2DC01E9BA634D /* FieldTestModel.swift */,
 				C4517B160FBA54CA8BE4933B /* FieldTestRootView.swift */,
+				AD9462FE69E003640A11CDF8 /* FieldToolkitModel.swift */,
 				EA3392FD669F03B74B9B80D7 /* KeyboardDismiss.swift */,
 				89E74134CED1D6EE5E8B5CC5 /* KeychainCredentialStore.swift */,
+				6465E66F74C53F94E211940C /* NetworkCheckScreen.swift */,
+				4FE1EC759F95F0AE39ED3DAC /* PWRKitScreen.swift */,
 				203C1C197C6B7742C8BCC5D4 /* PWROutletApp.swift */,
+				D7300E8113DB115A43C0BD83 /* PrinterLabScreen.swift */,
 				8F2C4003F17C0F7C1BADC7D1 /* PrintersScreen.swift */,
 				2E3154C6C66B703CE69332F1 /* ReceiptPreviewView.swift */,
+				A3B54598A85F3D35B9B80E32 /* ReporterPresenter.swift */,
 				6167D55D458A2FA5A0ACCCF4 /* SettingsScreen.swift */,
 				10682CB1A234C9B020F8B913 /* StoreScreen.swift */,
+				EF59D70D7CB29F55638DDF12 /* TapeImage.swift */,
+				B04F5E75470E574AFDF55CC7 /* TapeScreen.swift */,
+				D99456168534750D9D1F1955 /* ToolsScreen.swift */,
 				98817DE51F0835E77169375A /* Info.plist */,
+				02DB3466F08DD1D3744B8B6E /* FieldToolkitSimulatorTests.swift */,
 				4E8ADB5E5B0B754C42B4A02F /* KeychainSimulatorTests.swift */,
 				5471DAFF636428131BF81C3E /* PWRReaderSimulatorTests.swift */,
+				02E240E4F50A27A88CEE5540 /* ShakeDetectionTests.swift */,
+				C2D2B221F537393B7E084861 /* pwr-login.html */,
 				412F99DBD5AA0381CC90967B /* pwr-sales-9001.html */,
 				B16A52835D6F05F762315941 /* pwr-sales-9002.html */,
-				C2D2B221F537393B7E084861 /* pwr-login.html */,
+				4B556CB7E6EF6FCAA6C60592 /* pwr-sales-renamed.html */,
 				961D89EFC1A3523812D65131 /* KeyboardDismissUITests.swift */,
+				95769B860634EB31AB3BC928 /* ShakeReporterUITests.swift */,
 				05DF3B7D87952F7929606718 /* SignInTapUITests.swift */,
+				5F0A5467B924C8A9C7024E63 /* StoreSignInTapUITests.swift */,
 			);
 			name = App;
 			sourceTree = "<group>";
@@ -138,9 +183,11 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = D28A2B497FA98060CD1B56AC /* Build configuration list for PBXNativeTarget "PWROutlet" */;
 			buildPhases = (
+				A8A9150B05233125DE9169D6 /* Write build stamp */,
 				1CDF2F71A52B082132B04DFF /* Sources */,
 				CF5BDB0BEAFE176F9629192A /* Frameworks */,
 				C02F1309AF4906C92F1EAD44 /* Resources */,
+				42849B810B691C944886C87B /* Copy build stamp */,
 			);
 			buildRules = (
 			);
@@ -267,9 +314,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */,
 				FD535B759A0B91051A071FDB /* pwr-sales-9001.html in Resources */,
 				36904C391202AFEF519CFF80 /* pwr-sales-9002.html in Resources */,
-				DB7BB9EB13C32F5CB2018B1D /* pwr-login.html in Resources */,
+				E430798F8FB6258962A4D99C /* pwr-sales-renamed.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -280,19 +328,29 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				804C2588277EA243F9B90082 /* BuildStamp.swift in Sources */,
 				24C1B6B738B9E7C2EE2344BE /* DeviceLocationClient.swift in Sources */,
+				B055893C38645BCBA899D313 /* DeviceNetworkInfo.swift in Sources */,
 				F92BECE26C78F01260730C77 /* DevicePrinterDiscovery.swift in Sources */,
 				7AFDF437DB7E863EDDD42ECB /* DevicePrinterTransport.swift in Sources */,
 				B9E93E9D598F2D24D3BB002F /* DeviceStoreLookupClient.swift in Sources */,
 				EFD5854080EA57B3F3D99C28 /* FieldTestModel.swift in Sources */,
 				090DFBA38655B1139F011915 /* FieldTestRootView.swift in Sources */,
+				975D4BDDF290E59CD45277B9 /* FieldToolkitModel.swift in Sources */,
 				1A4B6BA4B87C0EDEC4E808AB /* KeyboardDismiss.swift in Sources */,
 				BFDB278DE1CCD7DDBD5DC168 /* KeychainCredentialStore.swift in Sources */,
+				38CAA7265EF69C292974CD41 /* NetworkCheckScreen.swift in Sources */,
+				A476D00104675F1012B30E1A /* PWRKitScreen.swift in Sources */,
 				D008903090C6F938D500602C /* PWROutletApp.swift in Sources */,
+				A1D3A06BFF10AD7151FF6614 /* PrinterLabScreen.swift in Sources */,
 				C15B1E01660BB58406704A5A /* PrintersScreen.swift in Sources */,
 				C1CC6C1143EF17A8593A440D /* ReceiptPreviewView.swift in Sources */,
+				CAA8056990D8AD0465733A5C /* ReporterPresenter.swift in Sources */,
 				47E18F586DA33E42D12F7698 /* SettingsScreen.swift in Sources */,
 				660829838ABFAD6891DDC41B /* StoreScreen.swift in Sources */,
+				DE692E37D772564D8B588F08 /* TapeImage.swift in Sources */,
+				CF5862AD1E0BC1336B53008F /* TapeScreen.swift in Sources */,
+				D37BB32E62ED598FEA9C239F /* ToolsScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -300,8 +358,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3C4694437356E85F241614DB /* FieldToolkitSimulatorTests.swift in Sources */,
 				EEBC1B4F811DE09BFC7458B5 /* KeychainSimulatorTests.swift in Sources */,
 				2C7076335AFAA09151E3F9F1 /* PWRReaderSimulatorTests.swift in Sources */,
+				E80CD02E0AABE6975D3ACD48 /* ShakeDetectionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -310,11 +370,62 @@
 			buildActionMask = 2147483647;
 			files = (
 				CCD85EBBD094883803C1E054 /* KeyboardDismissUITests.swift in Sources */,
+				CE659A7FFFF70EB3CE38C445 /* ShakeReporterUITests.swift in Sources */,
 				7DD77BEA4DA5E2C0DAD9679E /* SignInTapUITests.swift in Sources */,
+				2AE165F2E97B55EDDECBE00B /* StoreSignInTapUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A8A9150B05233125DE9169D6 /* Write build stamp */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/write_build_stamp.sh",
+				"$(SRCROOT)/.git",
+			);
+			name = "Write build stamp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/OutletCommit.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/scripts/write_build_stamp.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		42849B810B691C944886C87B /* Copy build stamp */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(DERIVED_FILE_DIR)/OutletCommit.txt",
+				"$(SRCROOT)/scripts/write_build_stamp.sh",
+			);
+			name = "Copy build stamp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/OutletCommit.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/scripts/write_build_stamp.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		E3EBCBBFB33611052F1F254E /* Debug */ = {

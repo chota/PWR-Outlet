@@ -310,7 +310,9 @@ enum FakePWRPages {
     }
 
     static let salesGrid = """
-    <table>
+    <input type="hidden" name="__VIEWSTATE" value="shell-view" />
+    <span id="PwrCSRFToken">csrf-fixture-token</span>
+    <table id="ASPxGridViewMainReport">
     <tr>
       <td class="dxgvHeader">Store</td>
       <td class="dxgvHeader">Today's Royalty Sales</td>

@@ -7,11 +7,11 @@ final class DevicePrinterDiscovery {
     private var found: [DiscoveredPrinter] = []
     private var onUpdate: (([DiscoveredPrinter]) -> Void)?
 
-    func start(onUpdate: @escaping ([DiscoveredPrinter]) -> Void) {
+    func start(types: [String] = BonjourCatalog.declaredTypes, onUpdate: @escaping ([DiscoveredPrinter]) -> Void) {
         stop()
         self.onUpdate = onUpdate
         found = []
-        for type in PrinterDiscoveryMerge.serviceTypes {
+        for type in types where BonjourCatalog.declaredTypes.contains(type) {
             let descriptor = NWBrowser.Descriptor.bonjour(type: type, domain: nil)
             let browser = NWBrowser(for: descriptor, using: .tcp)
             browser.browseResultsChangedHandler = { [weak self] results, _ in
@@ -31,13 +31,17 @@ final class DevicePrinterDiscovery {
     private func ingest(results: Set<NWBrowser.Result>, serviceType: String) {
         for result in results {
             if case .service(let name, _, _, _) = result.endpoint {
-                resolve(name: name, endpoint: result.endpoint, serviceType: serviceType)
+                var txt: [String: String] = [:]
+                if case .bonjour(let record) = result.metadata {
+                    txt = record.dictionary
+                }
+                resolve(name: name, endpoint: result.endpoint, serviceType: serviceType, txt: txt)
             }
         }
-        onUpdate?(PrinterDiscoveryMerge.uniqued(found))
+        onUpdate?(found)
     }
 
-    private func resolve(name: String, endpoint: NWEndpoint, serviceType: String) {
+    private func resolve(name: String, endpoint: NWEndpoint, serviceType: String, txt: [String: String]) {
         let connection = NWConnection(to: endpoint, using: .tcp)
         connection.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
@@ -49,10 +53,13 @@ final class DevicePrinterDiscovery {
                         name: name,
                         host: "\(host)",
                         port: Int(port.rawValue),
-                        serviceType: serviceType
+                        serviceType: serviceType,
+                        txt: txt
                     )
-                    self.found.append(item)
-                    self.onUpdate?(PrinterDiscoveryMerge.uniqued(self.found))
+                    if !self.found.contains(where: { $0.name == item.name && $0.serviceType == item.serviceType && $0.host == item.host }) {
+                        self.found.append(item)
+                    }
+                    self.onUpdate?(self.found)
                 }
                 connection.cancel()
             } else if case .failed = state {

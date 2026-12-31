@@ -70,6 +70,9 @@ public struct SavedPrinter: Codable, Equatable, Identifiable, Sendable {
     public var widthDots: Int
     public var cut: Bool
     public var labelEdited: Bool
+    public var bandHeight: Int
+    public var timeoutSeconds: Double
+    public var charsPerLine: Int
 
     public init(
         id: String = UUID().uuidString,
@@ -82,7 +85,10 @@ public struct SavedPrinter: Codable, Equatable, Identifiable, Sendable {
         port: Int,
         widthDots: Int = PrinterCatalog.defaultWidthDots,
         cut: Bool = true,
-        labelEdited: Bool = false
+        labelEdited: Bool = false,
+        bandHeight: Int = 256,
+        timeoutSeconds: Double = 8,
+        charsPerLine: Int = 42
     ) {
         self.id = id
         self.label = label
@@ -95,6 +101,50 @@ public struct SavedPrinter: Codable, Equatable, Identifiable, Sendable {
         self.widthDots = widthDots
         self.cut = cut
         self.labelEdited = labelEdited
+        self.bandHeight = bandHeight
+        self.timeoutSeconds = timeoutSeconds
+        self.charsPerLine = charsPerLine
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, storeNumber, location, model, driver, host, port
+        case widthDots, cut, labelEdited, bandHeight, timeoutSeconds, charsPerLine
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        label = try c.decode(String.self, forKey: .label)
+        storeNumber = try c.decode(String.self, forKey: .storeNumber)
+        location = try c.decode(String.self, forKey: .location)
+        model = try c.decode(String.self, forKey: .model)
+        driver = try c.decode(PrinterDriverKind.self, forKey: .driver)
+        host = try c.decode(String.self, forKey: .host)
+        port = try c.decode(Int.self, forKey: .port)
+        widthDots = try c.decode(Int.self, forKey: .widthDots)
+        cut = try c.decode(Bool.self, forKey: .cut)
+        labelEdited = try c.decode(Bool.self, forKey: .labelEdited)
+        bandHeight = try c.decodeIfPresent(Int.self, forKey: .bandHeight) ?? 256
+        timeoutSeconds = try c.decodeIfPresent(Double.self, forKey: .timeoutSeconds) ?? 8
+        charsPerLine = try c.decodeIfPresent(Int.self, forKey: .charsPerLine) ?? 42
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(label, forKey: .label)
+        try c.encode(storeNumber, forKey: .storeNumber)
+        try c.encode(location, forKey: .location)
+        try c.encode(model, forKey: .model)
+        try c.encode(driver, forKey: .driver)
+        try c.encode(host, forKey: .host)
+        try c.encode(port, forKey: .port)
+        try c.encode(widthDots, forKey: .widthDots)
+        try c.encode(cut, forKey: .cut)
+        try c.encode(labelEdited, forKey: .labelEdited)
+        try c.encode(bandHeight, forKey: .bandHeight)
+        try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+        try c.encode(charsPerLine, forKey: .charsPerLine)
     }
 
     public mutating func refreshAutomaticLabel(storeNumber: String) {
@@ -160,21 +210,19 @@ public struct DiscoveredPrinter: Equatable, Sendable {
     public var host: String
     public var port: Int
     public var serviceType: String
+    public var txt: [String: String]
 
-    public init(name: String, host: String, port: Int, serviceType: String) {
+    public init(name: String, host: String, port: Int, serviceType: String, txt: [String: String] = [:]) {
         self.name = name
         self.host = host
         self.port = port
         self.serviceType = serviceType
+        self.txt = txt
     }
 }
 
 public enum PrinterDiscoveryMerge {
-    public static let serviceTypes = [
-        "_pdl-datastream._tcp",
-        "_printer._tcp",
-        "_http._tcp",
-    ]
+    public static let serviceTypes = BonjourCatalog.declaredTypes
 
     public static func uniqued(_ items: [DiscoveredPrinter]) -> [DiscoveredPrinter] {
         var seen = Set<String>()

@@ -22,11 +22,10 @@ TEST_SOURCES = sorted(
     str(path.relative_to(ROOT))
     for path in (ROOT / "Tests/PWROutletAppTests").glob("*.swift")
 )
-TEST_RESOURCES = [
-    "Tests/PWROutletAppTests/Fixtures/pwr-sales-9001.html",
-    "Tests/PWROutletAppTests/Fixtures/pwr-sales-9002.html",
-    "Tests/PWROutletAppTests/Fixtures/pwr-login.html",
-]
+TEST_RESOURCES = sorted(
+    str(path.relative_to(ROOT))
+    for path in (ROOT / "Tests/PWROutletAppTests/Fixtures").glob("*.html")
+)
 UI_TEST_SOURCES = sorted(
     str(path.relative_to(ROOT))
     for path in (ROOT / "Tests/PWROutletUITests").glob("*.swift")
@@ -38,7 +37,7 @@ def uid(name: str) -> str:
 
 
 def main() -> None:
-    for path in APP_SOURCES + APP_RESOURCES + TEST_SOURCES + TEST_RESOURCES + UI_TEST_SOURCES + ["App/PWROutlet/Info.plist", "Package.swift"]:
+    for path in APP_SOURCES + APP_RESOURCES + TEST_SOURCES + TEST_RESOURCES + UI_TEST_SOURCES + ["App/PWROutlet/Info.plist", "Package.swift", "scripts/write_build_stamp.sh"]:
         if not (ROOT / path).is_file():
             raise SystemExit(f"missing {path}")
     if not UI_TEST_SOURCES:
@@ -68,6 +67,8 @@ def main() -> None:
     sources_phase = uid("phase:sources")
     resources_phase = uid("phase:resources")
     frameworks_phase = uid("phase:frameworks")
+    stamp_phase = uid("phase:build-stamp")
+    stamp_copy_phase = uid("phase:build-stamp-copy")
     config_list_proj = uid("cfglist:project")
     config_list_tgt = uid("cfglist:target")
     debug_proj = uid("cfg:project:debug")
@@ -222,9 +223,11 @@ def main() -> None:
     lines.append("			isa = PBXNativeTarget;")
     lines.append(f"			buildConfigurationList = {config_list_tgt} /* Build configuration list for PBXNativeTarget \"PWROutlet\" */;")
     lines.append("			buildPhases = (")
+    lines.append(f"				{stamp_phase} /* Write build stamp */,")
     lines.append(f"				{sources_phase} /* Sources */,")
     lines.append(f"				{frameworks_phase} /* Frameworks */,")
     lines.append(f"				{resources_phase} /* Resources */,")
+    lines.append(f"				{stamp_copy_phase} /* Copy build stamp */,")
     lines.append("			);")
     lines.append("			buildRules = (")
     lines.append("			);")
@@ -389,6 +392,58 @@ def main() -> None:
     lines.append("			runOnlyForDeploymentPostprocessing = 0;")
     lines.append("		};")
     lines.append("/* End PBXSourcesBuildPhase section */")
+    lines.append("")
+    lines.append("/* Begin PBXShellScriptBuildPhase section */")
+    stamp_script = (
+        "\\\"${SRCROOT}/scripts/write_build_stamp.sh\\\""
+    )
+    lines.append(f"		{stamp_phase} /* Write build stamp */ = {{")
+    lines.append("			isa = PBXShellScriptBuildPhase;")
+    lines.append("			alwaysOutOfDate = 1;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    lines.append("			);")
+    lines.append("			inputFileListPaths = (")
+    lines.append("			);")
+    lines.append("			inputPaths = (")
+    lines.append("				\"$(SRCROOT)/scripts/write_build_stamp.sh\",")
+    lines.append("				\"$(SRCROOT)/.git\",")
+    lines.append("			);")
+    lines.append("			name = \"Write build stamp\";")
+    lines.append("			outputFileListPaths = (")
+    lines.append("			);")
+    lines.append("			outputPaths = (")
+    lines.append("				\"$(DERIVED_FILE_DIR)/OutletCommit.txt\",")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("			shellPath = /bin/sh;")
+    lines.append(f"			shellScript = \"{stamp_script}\\n\";")
+    lines.append("			showEnvVarsInLog = 0;")
+    lines.append("		};")
+    lines.append(f"		{stamp_copy_phase} /* Copy build stamp */ = {{")
+    lines.append("			isa = PBXShellScriptBuildPhase;")
+    lines.append("			alwaysOutOfDate = 1;")
+    lines.append("			buildActionMask = 2147483647;")
+    lines.append("			files = (")
+    lines.append("			);")
+    lines.append("			inputFileListPaths = (")
+    lines.append("			);")
+    lines.append("			inputPaths = (")
+    lines.append("				\"$(DERIVED_FILE_DIR)/OutletCommit.txt\",")
+    lines.append("				\"$(SRCROOT)/scripts/write_build_stamp.sh\",")
+    lines.append("			);")
+    lines.append("			name = \"Copy build stamp\";")
+    lines.append("			outputFileListPaths = (")
+    lines.append("			);")
+    lines.append("			outputPaths = (")
+    lines.append("				\"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/OutletCommit.txt\",")
+    lines.append("			);")
+    lines.append("			runOnlyForDeploymentPostprocessing = 0;")
+    lines.append("			shellPath = /bin/sh;")
+    lines.append(f"			shellScript = \"{stamp_script}\\n\";")
+    lines.append("			showEnvVarsInLog = 0;")
+    lines.append("		};")
+    lines.append("/* End PBXShellScriptBuildPhase section */")
     lines.append("")
     lines.append("/* Begin XCBuildConfiguration section */")
 

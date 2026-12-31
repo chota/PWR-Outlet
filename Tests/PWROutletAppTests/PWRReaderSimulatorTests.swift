@@ -5,6 +5,11 @@ import XCTest
 @testable import PWROutlet
 
 final class PWRReaderSimulatorTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        executionTimeAllowance = 60
+    }
+
     @MainActor
     func testReadSalesDisabledWhileReadIsRunning() async throws {
         let model = FieldTestModel(credentials: MemoryCredentialStore())
@@ -32,10 +37,17 @@ final class PWRReaderSimulatorTests: XCTestCase {
 
     @MainActor
     private func containsWebView(_ view: UIView) -> Bool {
-        let name = String(describing: type(of: view))
-        if name.contains("WKWebView") || name.contains("WKContent") {
-            return true
+        var stack = [view]
+        var seen = Set<ObjectIdentifier>()
+        while let current = stack.popLast() {
+            let id = ObjectIdentifier(current)
+            if !seen.insert(id).inserted { continue }
+            let name = String(describing: type(of: current))
+            if name.contains("WKWebView") || name.contains("WKContent") {
+                return true
+            }
+            stack.append(contentsOf: current.subviews)
         }
-        return view.subviews.contains { containsWebView($0) }
+        return false
     }
 }

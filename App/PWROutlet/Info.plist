@@ -22,6 +22,8 @@
 	<string>1</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>OutletCommit</key>
+	<string>unknown</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -31,7 +33,11 @@
 	<array>
 		<string>_pdl-datastream._tcp</string>
 		<string>_printer._tcp</string>
+		<string>_ipp._tcp</string>
+		<string>_ipps._tcp</string>
 		<string>_http._tcp</string>
+		<string>_https._tcp</string>
+		<string>_epson._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>PWR Outlet uses the local network to find receipt printers and print receipts.</string>

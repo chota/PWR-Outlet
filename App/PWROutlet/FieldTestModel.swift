@@ -22,22 +22,64 @@ final class FieldTestModel: ObservableObject {
     @Published var findingPrinters = false
     @Published var readingPWR = false
     @Published var manualDriver: PrinterDriverKind = .escpos
+    @Published var waitSetting: PWRWaitSetting = .default
     @Published var usernameText = ""
     @Published var passwordText = ""
     @Published var accessibleStores: [String] = []
-    @Published var waitSetting: PWRWaitSetting = .oneSecond
     @Published var signInLatched = false
     @Published var signingIn = false
+    @Published var labHost = ""
+    @Published var labPort = "9100"
+    @Published var labDriver: PrinterDriverKind = .escpos
+    @Published var labMessage = ""
+    @Published var portResults: [PortCheckResult] = []
+    @Published var eposStatus: EPOSParsedStatus?
+    @Published var feedLines = 3
+    @Published var rawHex = ""
+    @Published var rawConfirmed = false
+    @Published var rawHistory: [String] = []
+    @Published var typedBonjour = ""
+    @Published var bonjourItems: [DiscoveredPrinter] = []
+    @Published var networkSnapshot = PhoneNetworkSnapshot(
+        wifiIP: "Unavailable",
+        subnetMask: "Unavailable",
+        pathLabel: "Unknown",
+        localNetwork: "Not checked yet"
+    )
+    @Published var httpsResults: [HTTPSCheckResult] = []
+    @Published var httpsMessage = ""
+    @Published var latencyMessage = ""
+    @Published var pwrPath = ""
+    @Published var signInState = "Unknown"
+    @Published var cookieLines: [String] = []
+    @Published var readerSeesLines: [String] = []
+    @Published var kitMessage = ""
+    @Published var lastSnapshotOutline = ""
+    @Published var overrides = SelectorOverrideStore()
+    @Published var overrideDrafts: [String: String] = [:]
+    @Published var overrideTestMessage = ""
+    @Published var logLines: [DiagnosticsEntry] = []
+    @Published var logFilter = "All"
+    @Published var reports: [ProblemReport] = []
+    @Published var showReporter = false
+    @Published var reporterSaveMessage = ""
+    @Published var reporterShareURL: URL?
+    @Published var tapeEntries: [TapeEntry] = []
+    @Published var tapeOnlyWidth = PrinterCatalog.defaultWidthDots
+    @Published var pendingTapePNG: Data?
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
     let discovery = DevicePrinterDiscovery()
     let transport = DevicePrinterTransport()
+    let pathObserver = PathObserver()
+    let reportStore: FileReportStore
+    let tapeStore: TapeStore
 
     private let printerStore: FilePrinterStore
     private let sessionStore: FileStoreSessionStore
     private let credentials: PWRCredentialStoring
-    private let pwr: PWRNativeSession
+    let pwr: PWRNativeSession
     private let diagnostics: DiagnosticsLog
     private var signInGate = PWRSignInGate()
     private let pickedStoreStore: PickedStoreStoring
@@ -48,23 +90,57 @@ final class FieldTestModel: ObservableObject {
 
     init(
         credentials: PWRCredentialStoring = KeychainCredentialStore(),
-        pwrBaseURL: URL = URL(string: NetworkHosts.pwrOrigin)!
+        pwrBaseURL: URL = URL(string: NetworkHosts.pwrOrigin)!,
+        tapeFolder: URL? = nil
     ) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         printerStore = FilePrinterStore(url: folder.appendingPathComponent("saved-printers.json"))
         sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
+        reportStore = FileReportStore(folder: folder.appendingPathComponent("reports", isDirectory: true))
+        tapeStore = TapeStore(folder: tapeFolder ?? folder.appendingPathComponent("tape", isDirectory: true))
         self.credentials = credentials
         diagnostics = DiagnosticsLog.shared
         diagnostics.write(category: "app", "ready")
         pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared, diagnostics: diagnostics)
         pickedStoreStore = DefaultsPickedStore()
+        tapeEntries = tapeStore.snapshot()
+        if let stored = UserDefaults.standard.object(forKey: "tape-only-width") as? Int {
+            tapeOnlyWidth = stored
+        }
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
             try? credentials.forget()
             usernameText = ""
             passwordText = ""
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ui-testing"),
+           ProcessInfo.processInfo.arguments.contains("-uitest-reset-tape") {
+            resetTapeForUITest()
+        }
+        #endif
+    }
+
+    /// UI-test only. Clears leftover Simulator tape rows and seeds one synthetic entry.
+    func resetTapeForUITest() {
+        #if DEBUG
+        tapeStore.clear()
+        let receipt = try? FieldReceipts.render(lines: ["PWR Outlet test"], widthDots: 256)
+        tapeStore.append(
+            TapeEntry(
+                id: "uitest-tape-entry",
+                printerLabel: TapeOnlyPrinter.label,
+                widthDots: receipt?.width ?? 256,
+                height: receipt?.height ?? 8,
+                bytesPerRow: receipt?.bytesPerRow ?? 32,
+                status: .tapeOnly,
+                title: "UI test",
+                packedRows: receipt?.packedRows ?? Data(repeating: 0, count: 32 * 8)
+            )
+        )
+        tapeEntries = tapeStore.snapshot()
+        #endif
     }
 
     static func forLaunch() -> FieldTestModel {
@@ -76,6 +152,14 @@ final class FieldTestModel: ObservableObject {
         return FieldTestModel()
     }
 
+    var selectablePrinters: [SavedPrinter] {
+        [tapeOnlyPrinter()] + printers
+    }
+
+    func tapeOnlyPrinter() -> SavedPrinter {
+        TapeOnlyPrinter.printer(widthDots: tapeOnlyWidth)
+    }
+
     var effectiveStoreNumber: String? {
         pickedStore
     }
@@ -84,11 +168,21 @@ final class FieldTestModel: ObservableObject {
         signedOutGate.canRead && !readingPWR && pickedStore != nil
     }
 
+    var pwrSessionOpen: Bool {
+        signedOutGate.canRead
+    }
+
+    var pwrKitGeneration: Int {
+        sessionGate.generation
+    }
+
     func start() {
         session = sessionStore.load()
         printers = printerStore.load()
+        tapeStore.prune()
+        tapeEntries = tapeStore.snapshot()
         if selectedPrinterID == nil {
-            selectedPrinterID = printers.first?.id
+            selectedPrinterID = TapeOnlyPrinter.id
         }
         pickedStore = pickedStoreStore.load()
         suggestStoreFromLocation = LocationSuggestSetting.load()
@@ -98,7 +192,7 @@ final class FieldTestModel: ObservableObject {
             pwrUserLabel = "Saved login \(PWRRedaction.maskedUser(saved.username))"
         }
         refreshCachedHeadline()
-        applyWaitSetting(waitSetting)
+        startToolkit()
     }
 
     func setSuggestStoreFromLocation(_ enabled: Bool) {
@@ -132,6 +226,7 @@ final class FieldTestModel: ObservableObject {
 
     func applyWaitSetting(_ setting: PWRWaitSetting) {
         waitSetting = setting
+        setting.save()
         Task { await PWRActionQueue.shared.setWait(setting) }
     }
 
@@ -207,6 +302,7 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "PWR login forgotten."
         signedOutGate.markSignedOut()
         pwrSignedIn = false
+        signInLatched = false
         Task { await pwr.forget() }
     }
 
@@ -225,10 +321,12 @@ final class FieldTestModel: ObservableObject {
         let generation = sessionGate.generation
         Task {
             defer { readingPWR = false }
+            DiagnosticsLog.shared.append(category: "pwr", message: "Read Sales for store \(expected)")
             if await pwr.signedIn == false {
                 pwrStatus = "Sign in to PWR first."
                 return
             }
+            await pwr.setOverrides(overrides)
             let result = await pwr.readSales(expectedStore: expected)
             let outcome: PWRReadOutcome
             switch result.0 {
@@ -279,6 +377,7 @@ final class FieldTestModel: ObservableObject {
                 }
             })
             pwrStatus = PWRSignOutStatus.signedOut
+            signInState = "Signed out"
         }
     }
 
@@ -319,10 +418,18 @@ final class FieldTestModel: ObservableObject {
     }
 
     func printer(id: String) -> SavedPrinter? {
-        printers.first(where: { $0.id == id })
+        if TapeOnlyPrinter.isTapeOnly(id: id) {
+            return tapeOnlyPrinter()
+        }
+        return printers.first(where: { $0.id == id })
     }
 
     func updatePrinter(_ printer: SavedPrinter) {
+        if TapeOnlyPrinter.isTapeOnly(printer) {
+            tapeOnlyWidth = printer.widthDots
+            UserDefaults.standard.set(printer.widthDots, forKey: "tape-only-width")
+            return
+        }
         if let index = printers.firstIndex(where: { $0.id == printer.id }) {
             printers[index] = printer
             persistPrinters()
@@ -350,7 +457,7 @@ final class FieldTestModel: ObservableObject {
             printerMessage = PrintStatsGate.readFirstTitle
             return
         }
-        guard let id = selectedPrinterID, let printer = printers.first(where: { $0.id == id }) else {
+        guard let id = selectedPrinterID, let printer = printer(id: id) else {
             printerMessage = "Choose a printer first."
             return
         }
@@ -376,6 +483,7 @@ final class FieldTestModel: ObservableObject {
             pwrSignedIn = true
             pwrUserLabel = "Signed in as \(PWRRedaction.maskedUser(saved.username))"
             pwrStatus = PWRSignInCopy.signedIn
+            signInState = PWRSignInCopy.signedIn
             if let picked = StorePick.preselect(
                 suggested: suggestStoreFromLocation ? session.cachedStore?.storeNumber : nil,
                 accessible: accessibleStores,
@@ -389,6 +497,7 @@ final class FieldTestModel: ObservableObject {
         } else {
             pwrSignedIn = false
             pwrStatus = PWRSignInCopy.message(for: status)
+            signInState = pwrStatus
         }
     }
 
@@ -399,7 +508,7 @@ final class FieldTestModel: ObservableObject {
             return
         }
         guard let store = effectiveStoreNumber else {
-            printerMessage = "Find a store or type a store number first."
+            printerMessage = "Pick a store first."
             return
         }
         let location = PrinterLocation.defaultLocation
@@ -422,25 +531,61 @@ final class FieldTestModel: ObservableObject {
         printerStore.save(printers)
     }
 
+    func recordProposedPreview(_ receipt: RenderedReceipt) {
+        TapePrint.record(
+            store: tapeStore,
+            receipt: receipt,
+            printerLabel: selectedPrinterLabel(),
+            status: .proposed,
+            title: "Preview"
+        )
+        tapeEntries = tapeStore.snapshot()
+    }
+
+    func clearTape() {
+        tapeStore.clear()
+        tapeEntries = []
+    }
+
+    func attachTapeToReport(_ entry: TapeEntry) {
+        pendingTapePNG = TapeImage.pngData(entry)
+        showReporter = true
+    }
+
+    private func selectedPrinterLabel() -> String {
+        if let id = selectedPrinterID, let printer = printer(id: id) {
+            return printer.label
+        }
+        return TapeOnlyPrinter.label
+    }
+
     private func send(lines: [String], printer: SavedPrinter) async {
         do {
             let receipt = try FieldReceipts.render(lines: lines, widthDots: printer.widthDots)
-            let result = await PrinterJobSender.send(
+            let result = await TapePrint.send(
                 receipt: receipt,
                 printer: printer,
+                store: tapeStore,
                 transport: transport,
-                allowLoopback: false
+                allowLoopback: false,
+                title: lines.first ?? "Receipt"
             )
-            switch result {
-            case .printed:
-                printerMessage = "Printed on \(printer.label)."
-            case .sentUnconfirmed:
-                printerMessage = "Sent to \(printer.label)."
-            case .failed(let failure):
-                printerMessage = failure.plainMessage
-            case .unknown:
-                printerMessage = "The printer did not confirm the job."
+            tapeEntries = tapeStore.snapshot()
+            if TapeOnlyPrinter.isTapeOnly(printer) {
+                printerMessage = "Added to the tape."
+            } else {
+                switch result {
+                case .printed:
+                    printerMessage = "Printed on \(printer.label)."
+                case .sentUnconfirmed:
+                    printerMessage = "Sent to \(printer.label)."
+                case .failed(let failure):
+                    printerMessage = failure.plainMessage
+                case .unknown:
+                    printerMessage = "The printer did not confirm the job."
+                }
             }
+            DiagnosticsLog.shared.append(category: "printer", message: "Print \(printer.label): \(printerMessage)")
         } catch {
             printerMessage = "The receipt could not be rendered."
         }

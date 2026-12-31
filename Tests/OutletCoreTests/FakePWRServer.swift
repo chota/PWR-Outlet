@@ -134,7 +134,10 @@ final class FakePWRServer: @unchecked Sendable {
             if shellTokenAfterFirstLoad && shellLoads == 1 {
                 return html(FakePWRPages.shellWithoutToken)
             }
-            return html(shellHTML ?? FakePWRPages.shell)
+            if let shellHTML {
+                return html(shellHTML)
+            }
+            return html(FakePWRPages.salesGrid)
         }
         if method == "GET", path.hasSuffix("/GetPwrSpaPopupSelectionDataJSON") {
             if storeListAlways403 || !xhrAllowed(headers) || target != "/PWR/MobileJS/MobileJSWebService.asmx/GetPwrSpaPopupSelectionDataJSON?scopeCode=%22sr_selectmany%22" {

@@ -28,4 +28,6 @@ public enum NetworkHosts {
     public static let storeProfileHost = "order.dominos.com"
     public static let storeProfilePrefix = "https://order.dominos.com/power/store/"
     public static let storeProfileSuffix = "/profile"
+    public static let storeLocatorOrigin = "https://www.dominos.com/"
+    public static let storeProfileOrigin = "https://order.dominos.com/"
 }

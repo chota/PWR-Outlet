@@ -83,6 +83,7 @@ struct ReceiptPreviewView: View {
             )
             let rendered = try ReceiptRenderer.render(lines: lines, widthDots: widthDots)
             image = makeImage(rendered)
+            model.recordProposedPreview(rendered)
             status = ""
         } catch {
             image = nil

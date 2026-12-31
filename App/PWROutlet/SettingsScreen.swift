@@ -76,7 +76,7 @@ struct SettingsScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Settings")
-            .keyboardDoneToolbar($focusedField)
         }
+        .keyboardDoneToolbar($focusedField)
     }
 }

@@ -190,6 +190,30 @@ def main() -> None:
     if "App/PWROutlet/FieldTestRootView.swift" not in source_files:
         fail("app target does not compile FieldTestRootView.swift")
 
+    stamp_phases = [
+        obj for obj in objects.values()
+        if obj.get("isa") == "PBXShellScriptBuildPhase" and "build stamp" in str(obj.get("name", "")).lower()
+    ]
+    if len(stamp_phases) != 2:
+        fail(f"expected two build stamp script phases, got {len(stamp_phases)}")
+    phase_ids = target.get("buildPhases") or []
+    first_phase = objects.get(phase_ids[0], {}) if phase_ids else {}
+    if first_phase.get("name") != "Write build stamp":
+        fail("Write build stamp must run before Compile Sources")
+    for phase in stamp_phases:
+        if "$(DERIVED_FILE_DIR)/OutletCommit.txt" not in (phase.get("outputPaths") or []) and phase.get("name") == "Write build stamp":
+            fail("Write build stamp must declare OutletCommit.txt as an output")
+        script = str(phase.get("shellScript", ""))
+        if "write_build_stamp.sh" not in script:
+            fail("build stamp phase does not run scripts/write_build_stamp.sh")
+
+    for obj in objects.values():
+        if obj.get("isa") != "PBXShellScriptBuildPhase":
+            continue
+        outputs = [str(path) for path in (obj.get("outputPaths") or [])]
+        if any("INFOPLIST_PATH" in path or path.endswith("Info.plist") for path in outputs):
+            fail("a run-script phase outputs INFOPLIST_PATH")
+
     framework_products = []
     for phase_id in target.get("buildPhases", []):
         phase = objects[phase_id]

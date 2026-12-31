@@ -1,0 +1,16 @@
+# Recorded ESC/POS status bytes for unit tests. Not used by the app.
+dle1-online 12
+dle1-offline 1A
+dle2-clear 12
+dle2-cover 16
+dle3-clear 12
+dle3-cutter 1A
+dle4-present 12
+dle4-near 1E
+dle4-end 72
+gsi1 20
+gsi2 03
+gsi3 30
+gsi65 5F 31 2E 30 30 00
+gsi66 5F 4D 41 4B 45 52 00
+gsi67 5F 4D 4F 44 45 4C 00

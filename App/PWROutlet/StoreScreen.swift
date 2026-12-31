@@ -80,7 +80,7 @@ struct StoreScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Store")
-            .keyboardDoneToolbar($focusedField)
         }
+        .keyboardDoneToolbar($focusedField)
     }
 }
