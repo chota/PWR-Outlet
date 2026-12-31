@@ -241,6 +241,29 @@ final class FieldToolkitTests: XCTestCase {
         XCTAssertFalse(outline.contains("$1,204.50"))
     }
 
+    func testKitFetchAfterSignOutSendsNothingAndDoesNotSignIn() async throws {
+        let server = try FakePWRServer()
+        defer { server.stop() }
+        let session = PWRNativeSession(
+            baseURL: server.baseURL,
+            queue: PWRActionQueue(clock: KitClock(), wait: .off)
+        )
+        let signedIn = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
+        XCTAssertEqual(signedIn, .ok)
+        await session.signOut()
+        let before = server.requests.count
+        let fetch = await session.fetchPageForKit(expectedStore: "2801")
+        XCTAssertEqual(fetch, .loggedOut)
+        let after = Array(server.requests.dropFirst(before))
+        XCTAssertFalse(after.contains(where: { $0.method == "POST" && $0.path == "/PWR/Login.aspx" }))
+        XCTAssertFalse(after.contains(where: { $0.url.contains("sr_2801") }))
+        let silent = await session.signIn(
+            PWRLogin(username: "fixture-user", password: "fixture-pass"),
+            explicit: false
+        )
+        XCTAssertEqual(silent, .loggedOut)
+    }
+
     private func fixture(_ name: String) throws -> Data {
         try Data(contentsOf: FixtureSupport.fixtureURL(name))
     }

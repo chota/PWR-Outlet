@@ -26,6 +26,7 @@ final class FieldTestModel: ObservableObject {
     @Published var usernameText = ""
     @Published var passwordText = ""
     @Published var accessibleStores: [String] = []
+    @Published var signInLatched = false
     @Published var labHost = ""
     @Published var labPort = "9100"
     @Published var labDriver: PrinterDriverKind = .escpos
@@ -138,6 +139,14 @@ final class FieldTestModel: ObservableObject {
         effectiveStoreNumber
     }
 
+    var pwrSessionOpen: Bool {
+        signedOutGate.canRead
+    }
+
+    var pwrKitGeneration: Int {
+        sessionGate.generation
+    }
+
     func start() {
         session = sessionStore.load()
         printers = printerStore.load()
@@ -212,19 +221,26 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "Signing in to PWR…"
         Task {
             await pwr.clearLatchForEditOrRetry()
-            let status = await pwr.signIn(login)
+            let status = await pwr.signIn(login, explicit: true)
+            signInLatched = await pwr.latched
             await refreshPWRStatus(status)
         }
     }
 
+    var canTryAgain: Bool {
+        PWRTryAgainGate(signedOut: signedOutGate.signedOut, latched: signInLatched).isAvailable
+    }
+
     func tryAgainPWR() {
+        guard canTryAgain else { return }
         Task {
             await pwr.clearLatchForEditOrRetry()
             guard let saved = credentials.load() else {
                 pwrStatus = "Enter the PWR username and password."
                 return
             }
-            let status = await pwr.signIn(saved)
+            let status = await pwr.signIn(saved, explicit: true)
+            signInLatched = await pwr.latched
             await refreshPWRStatus(status)
         }
     }
@@ -241,6 +257,7 @@ final class FieldTestModel: ObservableObject {
         pwrStatus = "PWR login forgotten."
         signedOutGate.markSignedOut()
         pwrSignedIn = false
+        signInLatched = false
         Task { await pwr.forget() }
     }
 
@@ -303,18 +320,23 @@ final class FieldTestModel: ObservableObject {
     func signOutPWR() {
         sessionGate.beginSignOut()
         signedOutGate.markSignedOut()
+        reportCancel.cancel()
+        reportPreview = nil
+        reportPrepared = nil
+        lastReportOutcome = nil
         pwrSignedIn = false
         liveSales = nil
         salesLines = []
         accessibleStores = []
         lastReadLabel = "No read yet"
-        pwrStatus = "Signed out of PWR."
+        pwrStatus = "Signing out of PWR."
         Task {
             await pwr.signOut(onStillWaiting: { [weak self] in
                 await MainActor.run {
-                    self?.pwrStatus = "Waiting for PWR to finish..."
+                    self?.pwrStatus = PWRSignOutStatus.waiting
                 }
             })
+            pwrStatus = PWRSignOutStatus.signedOut
         }
     }
 
@@ -327,6 +349,10 @@ final class FieldTestModel: ObservableObject {
 
     func startReport(_ kind: OnDemandReportKind) {
         guard !reportGathering else { return }
+        guard signedOutGate.canRead else {
+            reportMessage = "Sign in to PWR first."
+            return
+        }
         guard let store = pickedStoreNumber else {
             reportMessage = "Pick a store first."
             return
@@ -346,6 +372,7 @@ final class FieldTestModel: ObservableObject {
         let cancel = reportCancel
         let date = mbrDate
         let goals = mbrGoals
+        let generation = sessionGate.generation
         Task {
             let reader: PWRReportSession
             if let reportSessionOverride {
@@ -367,11 +394,19 @@ final class FieldTestModel: ObservableObject {
                 cancel: cancel,
                 progress: { progress in
                     Task { @MainActor in
+                        guard self.sessionGate.generation == generation, self.signedOutGate.canRead else { return }
                         self.reportPercent = progress.percent
                         self.reportStep = progress.step
                     }
                 }
             )
+            guard sessionGate.generation == generation, signedOutGate.canRead else {
+                reportGathering = false
+                reportPreview = nil
+                reportPrepared = nil
+                lastReportOutcome = nil
+                return
+            }
             reportGathering = false
             lastReportOutcome = outcome
             switch outcome {
@@ -423,6 +458,10 @@ final class FieldTestModel: ObservableObject {
     }
 
     func printReport() {
+        guard signedOutGate.canRead else {
+            reportMessage = "Sign in to PWR first."
+            return
+        }
         guard let prepared = reportPrepared ?? reportPreview.flatMap({ receipt in
             selectedPrinter().map { ReportPrintPath.prepare(receipt: receipt, printer: $0) }
         }) else {
@@ -432,7 +471,9 @@ final class FieldTestModel: ObservableObject {
         reportMessage = "Sending report…"
         let transport = reportTransportOverride ?? transport
         let allowLoopback = reportAllowLoopback
+        let generation = sessionGate.generation
         Task {
+            guard sessionGate.generation == generation, signedOutGate.canRead else { return }
             let result = await TapePrint.send(
                 receipt: prepared.receipt,
                 printer: prepared.printer,

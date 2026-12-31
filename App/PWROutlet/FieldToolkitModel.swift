@@ -284,8 +284,22 @@ extension FieldTestModel {
     }
 
     func refreshPWRKit() {
+        let generation = pwrKitGeneration
         Task {
+            guard pwrSessionOpen, generation == pwrKitGeneration else {
+                signInState = "Signed out"
+                cookieLines = []
+                accessibleStores = []
+                return
+            }
+            let signedOut = await pwr.userSignedOut
             let signedIn = await pwr.signedIn
+            guard pwrSessionOpen, generation == pwrKitGeneration, !signedOut else {
+                signInState = "Signed out"
+                cookieLines = []
+                accessibleStores = []
+                return
+            }
             signInState = signedIn ? "Signed in" : "Signed out"
             cookieLines = await pwr.cookieSummaries()
             pwrPath = await pwr.lastPagePath
@@ -294,13 +308,26 @@ extension FieldTestModel {
     }
 
     func showReaderSees() {
+        guard pwrSessionOpen else {
+            readerSeesLines = ["Sign in to PWR first."]
+            return
+        }
+        let generation = pwrKitGeneration
         Task {
+            guard pwrSessionOpen, generation == pwrKitGeneration else {
+                readerSeesLines = ["Sign in to PWR first."]
+                return
+            }
             guard let store = effectiveStoreNumber else {
                 readerSeesLines = ["Pick a store first."]
                 return
             }
             await pwr.setOverrides(overrides)
             let status = await pwr.fetchPageForKit(expectedStore: store)
+            guard pwrSessionOpen, generation == pwrKitGeneration else {
+                readerSeesLines = ["Sign in to PWR first."]
+                return
+            }
             if status != .ok {
                 readerSeesLines = [status.plainMessage]
                 return
@@ -311,12 +338,25 @@ extension FieldTestModel {
     }
 
     func snapshotPage() {
+        guard pwrSessionOpen else {
+            kitMessage = "Sign in to PWR first."
+            return
+        }
+        let generation = pwrKitGeneration
         Task {
+            guard pwrSessionOpen, generation == pwrKitGeneration else {
+                kitMessage = "Sign in to PWR first."
+                return
+            }
             guard let store = effectiveStoreNumber else {
                 kitMessage = "Pick a store first."
                 return
             }
             let status = await pwr.fetchPageForKit(expectedStore: store)
+            guard pwrSessionOpen, generation == pwrKitGeneration else {
+                kitMessage = "Sign in to PWR first."
+                return
+            }
             if status != .ok {
                 kitMessage = status.plainMessage
                 return
@@ -331,8 +371,22 @@ extension FieldTestModel {
     }
 
     func testOverride(_ control: AppendixNControl) {
+        guard pwrSessionOpen else {
+            overrideTestMessage = "Sign in to PWR first."
+            return
+        }
         let selector = overrides.selector(for: control)
+        let generation = pwrKitGeneration
         Task {
+            guard pwrSessionOpen, generation == pwrKitGeneration else {
+                overrideTestMessage = "Sign in to PWR first."
+                return
+            }
+            let signedOut = await pwr.userSignedOut
+            guard !signedOut, pwrSessionOpen, generation == pwrKitGeneration else {
+                overrideTestMessage = "Sign in to PWR first."
+                return
+            }
             let count = await pwr.matchCount(selector: selector)
             overrideTestMessage = "\(control.title): \(count) match\(count == 1 ? "" : "es")"
         }

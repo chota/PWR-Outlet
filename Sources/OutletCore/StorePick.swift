@@ -48,6 +48,25 @@ public final class DefaultsPickedStore: PickedStoreStoring {
     }
 }
 
+public enum PWRSignOutStatus {
+    public static let waiting = "Waiting for PWR to finish..."
+    public static let signedOut = "Signed out"
+}
+
+public struct PWRTryAgainGate: Equatable, Sendable {
+    public var signedOut: Bool
+    public var latched: Bool
+
+    public init(signedOut: Bool, latched: Bool) {
+        self.signedOut = signedOut
+        self.latched = latched
+    }
+
+    public var isAvailable: Bool {
+        latched && !signedOut
+    }
+}
+
 public struct SignedOutGate: Equatable, Sendable {
     public private(set) var signedOut = false
 
