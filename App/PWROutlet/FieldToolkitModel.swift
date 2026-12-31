@@ -8,9 +8,9 @@ extension FieldTestModel {
         Task { await PWRActionQueue.shared.setWait(waitSetting) }
         overrides = loadOverrides()
         Task { await pwr.setOverrides(overrides) }
-        reports = reportStore.load()
+        reports = ReportShare.newestFirst(reportStore.load())
         logLines = DiagnosticsLog.shared.snapshot()
-        DiagnosticsLog.shared.append(category: "app", message: "Toolkit ready")
+        DiagnosticsLog.shared.append(category: "app", message: "Toolkit ready \(BuildStamp.commit)")
     }
 
     func applyWait(_ setting: PWRWaitSetting) {
@@ -431,7 +431,8 @@ extension FieldTestModel {
         logLines = []
     }
 
-    func saveReport(title: String, note: String, includeScreenshot: Bool, screenshot: Data?, extras: [(String, Data)]) {
+    @discardableResult
+    func saveReport(title: String, note: String, includeScreenshot: Bool, screenshot: Data?, extras: [(String, Data)]) -> ProblemReport? {
         var report = ProblemReport(
             title: title.isEmpty ? "Problem report" : title,
             note: note,
@@ -446,24 +447,69 @@ extension FieldTestModel {
         let folder = reportStore.reportFolder(report.id)
         if includeScreenshot, let screenshot {
             let name = "current.png"
-            try? screenshot.write(to: folder.appendingPathComponent(name))
-            report.screenshotName = name
+            do {
+                try screenshot.write(to: folder.appendingPathComponent(name))
+                report.screenshotName = name
+            } catch {
+                reporterSaveMessage = "The screenshot could not be saved."
+                return nil
+            }
         }
         var extraNames: [String] = []
         for extra in extras {
-            try? extra.1.write(to: folder.appendingPathComponent(extra.0))
-            extraNames.append(extra.0)
+            do {
+                try extra.1.write(to: folder.appendingPathComponent(extra.0))
+                extraNames.append(extra.0)
+            } catch {
+                reporterSaveMessage = "An attached file could not be saved."
+                return nil
+            }
         }
         if let tapePNG = pendingTapePNG {
             let name = "tape.png"
-            try? tapePNG.write(to: folder.appendingPathComponent(name))
-            extraNames.append(name)
-            pendingTapePNG = nil
+            do {
+                try tapePNG.write(to: folder.appendingPathComponent(name))
+                extraNames.append(name)
+                pendingTapePNG = nil
+            } catch {
+                reporterSaveMessage = "The tape image could not be saved."
+                return nil
+            }
         }
         report.extraFiles = extraNames
         reports.insert(report, at: 0)
+        reports = ReportShare.newestFirst(reports)
         reportStore.save(reports)
+        return report
+    }
+
+    func saveAndShareReport(title: String, note: String, includeScreenshot: Bool, screenshot: Data?, extras: [(String, Data)]) {
+        reporterSaveMessage = ""
+        reporterShareURL = nil
+        guard let report = saveReport(
+            title: title,
+            note: note,
+            includeScreenshot: includeScreenshot,
+            screenshot: screenshot,
+            extras: extras
+        ) else {
+            if reporterSaveMessage.isEmpty {
+                reporterSaveMessage = "The report could not be saved."
+            }
+            return
+        }
+        reporterSaveMessage = "Saved. Also in Tools > Reports."
+        guard let url = shareReport(report) else {
+            reporterSaveMessage = "The report was saved, but the share bundle could not be built."
+            return
+        }
+        reporterShareURL = url
+    }
+
+    func finishReporterShare() {
+        reporterShareURL = nil
         showReporter = false
+        reporterSaveMessage = ""
     }
 
     func shareReport(_ report: ProblemReport) -> URL? {
@@ -480,8 +526,9 @@ extension FieldTestModel {
             }
         }
         let zip = ReportBundle.zip(report: report, logText: logText, screenshot: screenshot, extras: extras)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PWR-Outlet-report-\(report.id).zip")
-        try? zip.write(to: url)
+        guard let url = ReportShare.writeBundle(reportID: report.id, zip: zip) else {
+            return nil
+        }
         if let index = reports.firstIndex(where: { $0.id == report.id }) {
             reports[index].status = .shared
             reportStore.save(reports)

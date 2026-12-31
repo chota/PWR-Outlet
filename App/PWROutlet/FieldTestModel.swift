@@ -71,6 +71,8 @@ final class FieldTestModel: ObservableObject {
     @Published var mbrDate = ReportCalendar.yesterday(from: Date())
     @Published var mbrGoals = MBRGoalsTable.load()
     var lastReportOutcome: ReportGatherOutcome?
+    @Published var reporterSaveMessage = ""
+    @Published var reporterShareURL: URL?
     @Published var tapeEntries: [TapeEntry] = []
     @Published var tapeOnlyWidth = PrinterCatalog.defaultWidthDots
     @Published var pendingTapePNG: Data?

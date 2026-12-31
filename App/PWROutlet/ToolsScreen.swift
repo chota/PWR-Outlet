@@ -17,6 +17,9 @@ struct ToolsScreen: View {
                 NavigationLink("Receipt preview") { ReceiptPreviewView(model: model) }
                 NavigationLink("Debug snapshot") { DebugSnapshotPane(model: model) }
                 Button("Report a problem") { model.showReporter = true }
+                Text("Build \(BuildStamp.commit)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .navigationTitle("Tools")
             .accessibilityIdentifier("toolkit.tools")
@@ -111,25 +114,40 @@ struct SelectorPane: View {
 struct ReportsPane: View {
     @ObservedObject var model: FieldTestModel
     @State private var shareURL: URL?
+    @State private var shareMessage = ""
 
     var body: some View {
-        List(model.reports) { report in
-            VStack(alignment: .leading) {
+        List(ReportShare.newestFirst(model.reports)) { report in
+            VStack(alignment: .leading, spacing: 6) {
                 Text(report.title).font(.headline)
+                Text(DiagnosticsLog.stamp(report.createdAt)).font(.caption)
                 Text(report.status.rawValue).font(.caption)
                 Button("Share report") {
-                    shareURL = model.shareReport(report)
+                    if let url = model.shareReport(report) {
+                        shareURL = url
+                        shareMessage = ""
+                    } else {
+                        shareMessage = "The share bundle could not be built."
+                    }
                 }
+                .accessibilityIdentifier("share-report")
             }
         }
         .navigationTitle("Reports")
         .accessibilityIdentifier("toolkit.reports")
+        .safeAreaInset(edge: .bottom) {
+            if !shareMessage.isEmpty {
+                Text(shareMessage).font(.caption).padding()
+            }
+        }
         .sheet(isPresented: Binding(
             get: { shareURL != nil },
             set: { if !$0 { shareURL = nil } }
         )) {
             if let shareURL {
-                ShareSheet(url: shareURL)
+                ShareSheet(url: shareURL) {
+                    self.shareURL = nil
+                }
             }
         }
     }
@@ -162,7 +180,7 @@ struct ReporterSheet: View {
                 }
                 Button("Add files") { importing = true }
                 Button("Save report") {
-                    model.saveReport(
+                    model.saveAndShareReport(
                         title: title,
                         note: note,
                         includeScreenshot: includeScreenshot,
@@ -170,11 +188,29 @@ struct ReporterSheet: View {
                         extras: extras
                     )
                 }
+                if !model.reporterSaveMessage.isEmpty {
+                    Text(model.reporterSaveMessage)
+                        .accessibilityIdentifier("reporter-saved")
+                }
             }
             .navigationTitle("Report a problem")
-            .onAppear { screenshot = captureScreen() }
+            .onAppear {
+                screenshot = captureScreen()
+                model.reporterSaveMessage = ""
+                model.reporterShareURL = nil
+            }
             .onChange(of: photoItems) { _, items in
                 Task { await loadPhotos(items) }
+            }
+            .sheet(isPresented: Binding(
+                get: { model.reporterShareURL != nil },
+                set: { if !$0 { model.finishReporterShare() } }
+            )) {
+                if let url = model.reporterShareURL {
+                    ShareSheet(url: url) {
+                        model.finishReporterShare()
+                    }
+                }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result {
@@ -213,9 +249,14 @@ struct ReporterSheet: View {
 
 struct ShareSheet: UIViewControllerRepresentable {
     let url: URL
+    var onDismiss: () -> Void = {}
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in
+            onDismiss()
+        }
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

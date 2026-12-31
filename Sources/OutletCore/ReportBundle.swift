@@ -57,9 +57,9 @@ public struct ProblemReport: Codable, Equatable, Identifiable, Sendable {
 public enum ReportBundle {
     public static func markdown(_ report: ProblemReport, logText: String) -> String {
         let lines = [
-            "# \(report.title)",
+            "# \(DiagnosticsRedaction.redact(report.title))",
             "",
-            report.note,
+            DiagnosticsRedaction.redact(report.note),
             "",
             "- Status: \(report.status.rawValue)",
             "- Created: \(DiagnosticsLog.stamp(report.createdAt))",
@@ -94,6 +94,23 @@ public enum ReportBundle {
             entries.append(ZipEntry(path: "screenshots/\(extra.0)", data: extra.1))
         }
         return ZipStore.archive(entries)
+    }
+}
+
+public enum ReportShare {
+    public static func writeBundle(reportID: String, zip: Data, folder: URL = FileManager.default.temporaryDirectory) -> URL? {
+        let url = folder.appendingPathComponent("PWR-Outlet-report-\(reportID).zip")
+        do {
+            try zip.write(to: url, options: .atomic)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    public static func newestFirst(_ reports: [ProblemReport]) -> [ProblemReport] {
+        reports.sorted { $0.createdAt > $1.createdAt }
     }
 }
 

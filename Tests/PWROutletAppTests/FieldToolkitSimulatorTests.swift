@@ -60,6 +60,39 @@ final class FieldToolkitSimulatorTests: XCTestCase {
         XCTAssertEqual(model.tapeEntries.count, 1)
     }
 
+    @MainActor
+    func testSaveReportProducesShareURLAndRequestsShareSheet() throws {
+        let model = FieldTestModel(credentials: MemoryCredentialStore())
+        model.start()
+        model.showReporter = true
+        model.saveAndShareReport(
+            title: "Share check",
+            note: "Need a share sheet",
+            includeScreenshot: false,
+            screenshot: nil,
+            extras: []
+        )
+        XCTAssertEqual(model.reporterSaveMessage, "Saved. Also in Tools > Reports.")
+        XCTAssertNotNil(model.reporterShareURL)
+        XCTAssertTrue(model.showReporter, "reporter stays open until the share sheet closes")
+        let saved = try XCTUnwrap(model.reports.first)
+        XCTAssertNotNil(model.shareReport(saved), "Reports row share should return a bundle URL")
+        model.finishReporterShare()
+        XCTAssertFalse(model.showReporter)
+        XCTAssertNil(model.reporterShareURL)
+    }
+
+    func testBuildStampIsNotAHardcodedLiteral() {
+        XCTAssertNotEqual(BuildStamp.commit, "c6febb47")
+        XCTAssertNotEqual(BuildStamp.commit, "c6febb478b8f21c29590c6cc289164dc52d3c50e")
+        XCTAssertFalse(BuildStamp.commit.isEmpty)
+        let report = ProblemReport(title: "Stamp check", note: "Build stamp", commit: BuildStamp.commit)
+        let zip = ReportBundle.zip(report: report, logText: "ready", screenshot: nil, extras: [])
+        let markdown = String(decoding: ZipStore.list(zip).first(where: { $0.path == "report.md" })!.data, as: UTF8.self)
+        XCTAssertTrue(markdown.contains("- Commit: \(BuildStamp.commit)"))
+        XCTAssertFalse(markdown.contains("c6febb47"))
+    }
+
     func testReaderSeesSyntheticPage() throws {
         let html = try fixture("pwr-sales-9001.html")
         let report = ReaderSees.inspect(html: html, overrides: SelectorOverrideStore())
