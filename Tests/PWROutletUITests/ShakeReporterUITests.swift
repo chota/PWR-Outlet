@@ -51,6 +51,30 @@ final class ShakeReporterUITests: XCTestCase {
         assertReporterOpen(app)
     }
 
+    func testShakeInsideTapeShareSheetOpensReporter() {
+        let app = launchApp()
+        openTab(app, label: "Printers", identifier: "tab-printers")
+        let testPrint = app.buttons["printer-tape-only"]
+        XCTAssertTrue(testPrint.waitForExistence(timeout: 5))
+        testPrint.tap()
+        openTab(app, label: "Tape", identifier: "tab-tape")
+        let entry = app.buttons["tape-entry"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "Tape only test print should add a tape entry")
+        entry.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5), "Tape detail sheet should open")
+        let share = app.buttons["tape-share-png"]
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "Tape detail should offer Share PNG")
+        share.tap()
+        XCTAssertTrue(
+            app.otherElements["ActivityListView"].waitForExistence(timeout: 5)
+                || app.sheets.firstMatch.waitForExistence(timeout: 2)
+                || app.buttons["Copy"].waitForExistence(timeout: 2),
+            "Tape PNG share sheet should open"
+        )
+        simulateShake(app)
+        assertReporterOpen(app)
+    }
+
     func testShakeWithKeyboardUpOpensReporter() {
         let app = launchApp()
         openTab(app, label: "Store", identifier: "tab-store")

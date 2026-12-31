@@ -43,6 +43,16 @@ final class ShakeDetectingWindow: UIWindow {
         super.motionEnded(motion, with: event)
     }
 
+    override func didAddSubview(_ subview: UIView) {
+        super.didAddSubview(subview)
+        bringSimulateShakeControlToFront()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        bringSimulateShakeControlToFront()
+    }
+
     func installSimulateShakeControlIfNeeded() {
         guard ProcessInfo.processInfo.arguments.contains("-simulate-shake") else { return }
         let button = UIButton(type: .system)
@@ -59,10 +69,15 @@ final class ShakeDetectingWindow: UIWindow {
         bringSubviewToFront(button)
     }
 
-    @objc private func simulateShake() {
-        motionEnded(.motionShake, with: nil)
-        if let button = subviews.first(where: { $0.accessibilityIdentifier == "simulate-shake" }) {
+    func bringSimulateShakeControlToFront() {
+        guard let button = subviews.first(where: { $0.accessibilityIdentifier == "simulate-shake" }) else { return }
+        if subviews.last !== button {
             bringSubviewToFront(button)
         }
+    }
+
+    @objc private func simulateShake() {
+        motionEnded(.motionShake, with: nil)
+        bringSimulateShakeControlToFront()
     }
 }
