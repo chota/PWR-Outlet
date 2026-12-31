@@ -9,11 +9,13 @@ struct ToolsScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink("Settings") { SettingsPane(model: model) }
+                NavigationLink("PWR kit") { PWRKitScreen(model: model) }
+                NavigationLink("Wait and report") { SettingsPane(model: model) }
                 NavigationLink("Diagnostics log") { LogPane(model: model) }
                 NavigationLink("Selector overrides") { SelectorPane(model: model) }
                 NavigationLink("Reports") { ReportsPane(model: model) }
                 NavigationLink("Receipt preview") { ReceiptPreviewView(model: model) }
+                NavigationLink("Debug snapshot") { DebugSnapshotPane(model: model) }
                 Button("Report a problem") { model.showReporter = true }
             }
             .navigationTitle("Tools")

@@ -63,6 +63,9 @@ struct ReceiptPreviewView: View {
             .onChange(of: model.salesLines) { _, _ in
                 refresh()
             }
+            .onChange(of: model.liveSales) { _, _ in
+                refresh()
+            }
         }
     }
 
@@ -73,7 +76,11 @@ struct ReceiptPreviewView: View {
             return
         }
         do {
-            let lines = FieldReceipts.statsLines(sales: sales, now: Date())
+            let lines = FieldReceipts.statsLines(
+                sales: sales,
+                now: Date(),
+                storeNumber: model.effectiveStoreNumber ?? sales.store
+            )
             let rendered = try ReceiptRenderer.render(lines: lines, widthDots: widthDots)
             image = makeImage(rendered)
             status = ""

@@ -9,16 +9,19 @@ struct FieldTestRootView: View {
         TabView {
             StoreScreen(model: model)
                 .tabItem { Label("Store", systemImage: "location") }
-            PWRScreen(model: model)
-                .tabItem { Label("PWR", systemImage: "globe") }
+                .accessibilityIdentifier("tab-store")
             PrintersScreen(model: model)
                 .tabItem { Label("Printers", systemImage: "printer") }
+                .accessibilityIdentifier("tab-printers")
             PrinterLabScreen(model: model)
                 .tabItem { Label("Lab", systemImage: "wrench") }
             NetworkCheckScreen(model: model)
                 .tabItem { Label("Network", systemImage: "wifi") }
             ToolsScreen(model: model)
                 .tabItem { Label("Tools", systemImage: "gear") }
+            SettingsScreen(model: model)
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .accessibilityIdentifier("tab-settings")
         }
         .onAppear { model.start() }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scan rendered receipt text, app strings, or a built app bundle for retired
-# brand terms and pirate copy. Terms match the sibling-app scan. The only
-# allowlisted brand string is the StoreFinder locator host. A strings line
+# brand terms and pirate copy. Terms match the sibling-app scan. Brand scan
+# excludes only Sources/OutletCore/NetworkHosts.swift. A strings line
 # that is exactly "pulse" is an animation field name, not copy.
 set -euo pipefail
 
@@ -15,7 +15,6 @@ python3 - "$root" << 'PY'
 import os, plistlib, re, subprocess, sys
 
 root = sys.argv[1]
-host = "https://www.dominos.com/api/web-bff/graphql"
 patterns = [
     ("brand", re.compile(r"domino", re.I)),
     ("brand", re.compile(r"\bpulse\b", re.I)),
@@ -28,22 +27,18 @@ patterns = [
 ]
 text_ext = {".plist", ".json", ".strings", ".loctable", ".txt", ".swift", ".md"}
 hits = []
-saw_host = False
 scanned = 0
 animation_symbols = 0
 
 def consider(path, text):
-    global saw_host, animation_symbols
-    if host in text:
-        saw_host = True
+    global animation_symbols
     for lineno, line in enumerate(text.splitlines() or [text], 1):
         visible = line.rstrip("\n")
         # Field name only. "Open in Pulse" and "Pulse 4.0" still fail.
         if visible.strip() == "pulse":
             animation_symbols += 1
             continue
-        stripped = visible.replace(host, "")
-        matched = [name for name, pattern in patterns if pattern.search(stripped)]
+        matched = [name for name, pattern in patterns if pattern.search(visible)]
         if matched:
             hits.append((path, lineno, visible, matched))
 
@@ -103,7 +98,7 @@ if hits:
 
 print("brand_scan: passed")
 print(f"files scanned: {scanned}")
-print(f"allowlisted: {host}" if saw_host else "allowlisted host: not present")
+print("allowlisted host: NetworkHosts.swift only")
 print("other hits: 0")
 print("pirate hits: 0")
 if animation_symbols:

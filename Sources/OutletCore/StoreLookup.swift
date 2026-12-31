@@ -178,80 +178,222 @@ public enum StoreProfileParser {
         )
     }
 
-    public static func parseLocator(_ data: Data) -> [StoreRecord] {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              root["errors"] == nil,
-              let payload = root["data"] as? [String: Any],
-              let rows = payload["stores"] as? [[String: Any]]
-        else {
-            return []
+    public static func parseFindAddress(_ data: Data) -> FindAddressResult? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
         }
-        return rows.compactMap { row in
-            guard let id = string(row["id"]),
-                  let lat = double(row["latitude"]),
-                  let lon = double(row["longitude"])
-            else {
-                return nil
-            }
-            let street = string(row["street"]) ?? string(row["address"]) ?? ""
-            let city = string(row["city"]) ?? ""
-            let region = string(row["region"]) ?? ""
-            let postal = string(row["postalCode"]) ?? ""
-            let address = [street, city, region, postal].filter { !$0.isEmpty }.joined(separator: ", ")
-            return StoreRecord(
-                storeNumber: id,
-                address: address,
-                latitude: lat,
-                longitude: lon,
-                geofenceRadiusMeters: StoreGeometry.defaultGeofenceMeters
-            )
-        }
+        let city = string(object["city"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let state = string(object["state"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let zip = (string(object["zip"]) ?? string(object["postalCode"]) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !city.isEmpty, !state.isEmpty, !zip.isEmpty else { return nil }
+        return FindAddressResult(city: city, state: state, zip: zip)
     }
 
-    private static func string(_ value: Any?) -> String? {
+    public static func parseLocator(_ data: Data) -> StoreLocatorParse? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        guard let status = int(root["Status"]) else { return nil }
+        let rows = root["Stores"] as? [[String: Any]] ?? []
+        let stores = rows.compactMap(parseLocatorStore)
+        return StoreLocatorParse(status: status, stores: stores)
+    }
+
+    public static func parseLocatorStore(_ row: [String: Any]) -> StoreRecord? {
+        guard let id = string(row["StoreID"]), !id.isEmpty else { return nil }
+        let coords = row["StoreCoordinates"] as? [String: Any]
+        guard let lat = double(coords?["StoreLatitude"]),
+              let lon = double(coords?["StoreLongitude"])
+        else {
+            return nil
+        }
+        let address = formattedAddress(string(row["AddressDescription"]) ?? "")
+        return StoreRecord(
+            storeNumber: id,
+            address: address,
+            latitude: lat,
+            longitude: lon,
+            geofenceRadiusMeters: StoreGeometry.defaultGeofenceMeters
+        )
+    }
+
+    public static func formattedAddress(_ raw: String) -> String {
+        raw.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    static func string(_ value: Any?) -> String? {
         if let text = value as? String { return text }
         if let number = value as? NSNumber { return number.stringValue }
         return nil
     }
 
-    private static func double(_ value: Any?) -> Double? {
+    static func double(_ value: Any?) -> Double? {
         if let number = value as? Double { return number }
         if let number = value as? NSNumber { return number.doubleValue }
         if let text = value as? String { return Double(text) }
         return nil
     }
+
+    static func int(_ value: Any?) -> Int? {
+        if let number = value as? Int { return number }
+        if let number = value as? NSNumber { return number.intValue }
+        if let text = value as? String { return Int(text) }
+        return nil
+    }
+}
+
+public struct FindAddressResult: Equatable, Sendable {
+    public var city: String
+    public var state: String
+    public var zip: String
+
+    public init(city: String, state: String, zip: String) {
+        self.city = city
+        self.state = state
+        self.zip = zip
+    }
+}
+
+public struct StoreLocatorParse: Equatable, Sendable {
+    public var status: Int
+    public var stores: [StoreRecord]
+
+    public init(status: Int, stores: [StoreRecord]) {
+        self.status = status
+        self.stores = stores
+    }
+}
+
+public enum StoreLookupFailure: Error, Equatable, Sendable {
+    case reverseLookupFailed
+    case locatorStatus(Int)
+    case zeroStores
+    case transport
+}
+
+public enum StoreLookupStatusText {
+    public static let locationDenied = "Location was denied. You can type a store number."
+    public static let locationUnread = "Location could not be read. You can type a store number."
+    public static let reverseLookupFailed = "The address lookup failed. You can type a store number."
+    public static let zeroStores = "No nearby store was found. You can type a store number."
+    public static let lookupFailed = "The store lookup failed. You can type a store number."
+
+    public static func locatorStatus(_ status: Int) -> String {
+        "The store locator returned status \(status). You can type a store number."
+    }
+
+    public static func message(for failure: StoreLookupFailure) -> String {
+        switch failure {
+        case .reverseLookupFailed:
+            return reverseLookupFailed
+        case .locatorStatus(let status):
+            return locatorStatus(status)
+        case .zeroStores:
+            return zeroStores
+        case .transport:
+            return lookupFailed
+        }
+    }
 }
 
 public enum StoreLookupRequest {
+    public static let locatorDelayMilliseconds = 1000
+    public static let acceptJSON = "application/json"
+    public static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+    public static var lookupHeaders: [String: String] {
+        [
+            "Accept": acceptJSON,
+            "User-Agent": userAgent,
+        ]
+    }
+
     public static func profileURL(storeNumber: String) -> URL? {
         URL(string: NetworkHosts.storeProfilePrefix + storeNumber + NetworkHosts.storeProfileSuffix)
     }
 
-    public static func locatorBody(
-        latitude: Double,
-        longitude: Double,
-        city: String,
-        state: String,
-        postalCode: String
-    ) throws -> Data {
-        let query = "query NearbyStores($filter: StoresFilterInput!) { stores(filter: $filter) { id storeName address street city region postalCode latitude longitude } }"
-        let variables: [String: Any] = [
-            "filter": [
-                "byProximity": [
-                    "serviceMethod": "CARRYOUT",
-                    "city": city,
-                    "state": state,
-                    "postalCode": postalCode,
-                    "latitude": latitude,
-                    "longitude": longitude,
-                ],
-            ],
+    /// Coordinates go only on this reverse-lookup URL.
+    public static func findAddressURL(latitude: Double, longitude: Double) -> URL? {
+        var components = URLComponents(string: NetworkHosts.findAddressURL)
+        components?.queryItems = [
+            URLQueryItem(name: "latitude", value: String(latitude)),
+            URLQueryItem(name: "longitude", value: String(longitude)),
         ]
-        let body: [String: Any] = [
-            "operationName": "NearbyStores",
-            "query": query,
-            "variables": variables,
+        return components?.url
+    }
+
+    public static func locatorURL(city: String, state: String, zip: String) -> URL? {
+        var components = URLComponents(string: NetworkHosts.storeLocatorURL)
+        components?.queryItems = [
+            URLQueryItem(name: "s", value: ""),
+            URLQueryItem(name: "c", value: "\(city), \(state) \(zip)"),
+            URLQueryItem(name: "type", value: "Carryout"),
         ]
-        return try JSONSerialization.data(withJSONObject: body)
+        return components?.url
+    }
+}
+
+public protocol StoreLookupFetching: Sendable {
+    func data(from url: URL, headers: [String: String]) async throws -> Data
+}
+
+public struct StoreLookupClient: Sendable {
+    public var fetch: any StoreLookupFetching
+    public var sleep: @Sendable (Int) async -> Void
+
+    public init(
+        fetch: any StoreLookupFetching,
+        sleep: @escaping @Sendable (Int) async -> Void
+    ) {
+        self.fetch = fetch
+        self.sleep = sleep
+    }
+
+    public func nearbyStores(at point: GeoPoint) async throws -> [StoreRecord] {
+        guard let addressURL = StoreLookupRequest.findAddressURL(
+            latitude: point.latitude,
+            longitude: point.longitude
+        ) else {
+            throw StoreLookupFailure.reverseLookupFailed
+        }
+        let addressData: Data
+        do {
+            addressData = try await fetch.data(from: addressURL, headers: StoreLookupRequest.lookupHeaders)
+        } catch {
+            throw StoreLookupFailure.reverseLookupFailed
+        }
+        guard let address = StoreProfileParser.parseFindAddress(addressData) else {
+            throw StoreLookupFailure.reverseLookupFailed
+        }
+
+        await sleep(StoreLookupRequest.locatorDelayMilliseconds)
+
+        guard let locatorURL = StoreLookupRequest.locatorURL(
+            city: address.city,
+            state: address.state,
+            zip: address.zip
+        ) else {
+            throw StoreLookupFailure.transport
+        }
+        let locatorData: Data
+        do {
+            locatorData = try await fetch.data(from: locatorURL, headers: StoreLookupRequest.lookupHeaders)
+        } catch {
+            throw StoreLookupFailure.transport
+        }
+        guard let parsed = StoreProfileParser.parseLocator(locatorData) else {
+            throw StoreLookupFailure.transport
+        }
+        if parsed.status != 0 {
+            throw StoreLookupFailure.locatorStatus(parsed.status)
+        }
+        if parsed.stores.isEmpty {
+            throw StoreLookupFailure.zeroStores
+        }
+        return parsed.stores
     }
 }

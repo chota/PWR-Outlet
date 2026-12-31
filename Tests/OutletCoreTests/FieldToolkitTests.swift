@@ -196,6 +196,51 @@ final class FieldToolkitTests: XCTestCase {
         XCTAssertTrue(report.controls.contains(where: { $0.id == "grid" && $0.found }))
     }
 
+    func testNativeParserUsesSelectorOverride() {
+        let html = """
+        <table>
+        <tr>
+          <td class="sales-head">Store</td>
+          <td class="sales-head">Today's Royalty Sales</td>
+          <td class="sales-head">Today's Ord Ct</td>
+        </tr>
+        <tr class="sales-row">
+          <td class="sales-cell">9001</td>
+          <td class="sales-cell">$1.00</td>
+          <td class="sales-cell">2</td>
+        </tr>
+        </table>
+        """
+        XCTAssertNil(PWRSalesGrid.values(from: html, expectedStore: "9001", allowedStores: ["9001"]))
+        var overrides = SelectorOverrideStore()
+        overrides.set("headers", selector: ".sales-head")
+        overrides.set("rows", selector: "tr.sales-row")
+        overrides.set("grid", selector: ".sales-cell")
+        let values = PWRSalesGrid.values(from: html, expectedStore: "9001", allowedStores: ["9001"], overrides: overrides)
+        XCTAssertEqual(values?.store, "9001")
+        XCTAssertEqual(values?.royalty, "$1.00")
+        XCTAssertEqual(values?.orders, "2")
+    }
+
+    func testNativeSessionKitInspectUsesFetchedPage() async throws {
+        let server = try FakePWRServer()
+        defer { server.stop() }
+        let session = PWRNativeSession(
+            baseURL: server.baseURL,
+            queue: PWRActionQueue(clock: KitClock(), wait: .off)
+        )
+        let status = await session.signIn(PWRLogin(username: "fixture-user", password: "fixture-pass"))
+        XCTAssertEqual(status, .ok)
+        let fetch = await session.fetchPageForKit(expectedStore: "2801")
+        XCTAssertEqual(fetch, .ok)
+        let report = await session.inspectFetchedPage()
+        XCTAssertTrue(report.controls.contains(where: { $0.id == "grid" && $0.found }))
+        let cookies = await session.cookieSummaries()
+        XCTAssertFalse(cookies.contains(where: { $0.contains("fixture-pass") }))
+        let outline = await session.redactedOutline()
+        XCTAssertFalse(outline.contains("$1,204.50"))
+    }
+
     private func fixture(_ name: String) throws -> Data {
         try Data(contentsOf: FixtureSupport.fixtureURL(name))
     }
@@ -211,6 +256,11 @@ final class FieldToolkitTests: XCTestCase {
         }
         return map
     }
+}
+
+private struct KitClock: PWRClock {
+    func now() -> Date { Date() }
+    func sleep(milliseconds: Int) async {}
 }
 
 private final class WaitClock: PWRClock, @unchecked Sendable {

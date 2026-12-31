@@ -155,6 +155,26 @@ public struct SavedPrinter: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public enum PrinterLabelEdit {
+    /// A saved-list refresh is not a rename. Only a person's own label change marks edited.
+    public static func marksEdited(previous: String, next: String, syncingFromList: Bool) -> Bool {
+        !syncingFromList && previous != next
+    }
+
+    public static func applyingUserLabel(_ printer: SavedPrinter, label: String) -> SavedPrinter {
+        var next = printer
+        if marksEdited(previous: printer.label, next: label, syncingFromList: false) {
+            next.label = label
+            next.labelEdited = true
+        }
+        return next
+    }
+
+    public static func syncingFromList(_ printer: SavedPrinter, list: [SavedPrinter]) -> SavedPrinter {
+        list.first(where: { $0.id == printer.id }) ?? printer
+    }
+}
+
 public protocol PrinterStoring: AnyObject {
     func load() -> [SavedPrinter]
     func save(_ printers: [SavedPrinter])

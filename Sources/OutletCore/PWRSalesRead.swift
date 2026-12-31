@@ -59,6 +59,29 @@ public enum PWRReadOutcome: Equatable, Sendable {
     case unreadable(String)
 }
 
+/// Discards a read that finishes after sign out began.
+public struct PWRSessionGate: Equatable, Sendable {
+    public private(set) var generation = 0
+    public private(set) var liveSales: PWRSalesValues?
+
+    public init() {}
+
+    public mutating func beginSignOut() {
+        generation += 1
+        liveSales = nil
+    }
+
+    public mutating func apply(_ outcome: PWRReadOutcome, generation: Int) -> Bool {
+        guard generation == self.generation else { return false }
+        if case .values(let values) = outcome {
+            liveSales = values
+        } else {
+            liveSales = nil
+        }
+        return true
+    }
+}
+
 public enum PWRStoreMatch {
     public static func mismatchMessage(shown: String, expected: String) -> String {
         "PWR shows store \(shown), expected \(expected)"
@@ -131,21 +154,30 @@ public actor PWRActionQueue {
         cancelRunning = false
     }
 
-    /// Sign out skips the spacing wait. Pending reads are cancelled, the
-    /// running action may finish or is stopped within 2 s, then the caller
-    /// loads the login page.
-    public func signOut() async {
+    /// Sign out skips the spacing wait. Pending reads are cancelled. The
+    /// running action may finish, up to the 2 s cap. If it is still running
+    /// after the cap, it is asked to stop, and this method returns only after
+    /// that action has actually stopped.
+    public func signOut(stopRunningWork: (@Sendable () async -> Void)? = nil) async {
         signedOut = true
         epoch += 1
         let started = clock.now()
         while running {
             let elapsed = clock.now().timeIntervalSince(started) * 1000
-            let remaining = Double(Self.signOutStopCapMilliseconds) - elapsed
-            if remaining <= 50 {
+            if elapsed >= Double(Self.signOutStopCapMilliseconds) {
                 cancelRunning = true
                 break
             }
-            await clock.sleep(milliseconds: min(20, Int((remaining - 50).rounded(.up))))
+            let remaining = Double(Self.signOutStopCapMilliseconds) - elapsed
+            await clock.sleep(milliseconds: min(20, max(1, Int(remaining.rounded(.up)))))
+        }
+        if running {
+            await stopRunningWork?()
+            cancelRunning = true
+        }
+        while running {
+            cancelRunning = true
+            await clock.sleep(milliseconds: 20)
         }
     }
 

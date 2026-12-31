@@ -5,12 +5,22 @@ struct PrintersScreen: View {
     @ObservedObject var model: FieldTestModel
     @State private var host = ""
     @State private var port = "9100"
+    @FocusState private var focusedField: Field?
+
+    enum Field: Hashable {
+        case host
+        case port
+        case label(String)
+        case location(String)
+        case width(String)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Find") {
                     Button(model.findingPrinters ? "Stop looking" : "Find printers") {
+                        focusedField = nil
                         if model.findingPrinters {
                             model.stopDiscovery()
                         } else {
@@ -27,19 +37,23 @@ struct PrintersScreen: View {
                     TextField("IP or host", text: $host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($focusedField, equals: .host)
                     TextField("Port", text: $port)
                         .keyboardType(.numberPad)
+                        .focused($focusedField, equals: .port)
+                        .accessibilityIdentifier("printer-port")
                     Picker("Driver", selection: $model.manualDriver) {
                         Text("ESC/POS").tag(PrinterDriverKind.escpos)
                         Text("ePOS").tag(PrinterDriverKind.epos)
                     }
                     Button("Save printer") {
+                        focusedField = nil
                         model.addManual(host: host, portText: port)
                     }
                 }
                 Section("Saved printers") {
                     ForEach(model.printers) { printer in
-                        PrinterRow(printer: printer, model: model)
+                        PrinterRow(printer: printer, model: model, focusedField: $focusedField)
                     }
                 }
                 Section("Print stats") {
@@ -60,7 +74,10 @@ struct PrintersScreen: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
+            .dismissesKeyboardOnOutsideTap($focusedField)
             .navigationTitle("Printers")
+            .keyboardDoneToolbar($focusedField)
             .onDisappear { model.stopDiscovery() }
         }
     }
@@ -69,13 +86,23 @@ struct PrintersScreen: View {
 private struct PrinterRow: View {
     @State var printer: SavedPrinter
     @ObservedObject var model: FieldTestModel
+    var focusedField: FocusState<PrintersScreen.Field?>.Binding
+    @State private var widthText = ""
+    @State private var syncingFromList = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Label", text: $printer.label)
-                .onChange(of: printer.label) { _, _ in
-                    printer.labelEdited = true
-                    model.updatePrinter(printer)
+                .focused(focusedField, equals: .label(printer.id))
+                .onChange(of: printer.label) { previous, next in
+                    if PrinterLabelEdit.marksEdited(
+                        previous: previous,
+                        next: next,
+                        syncingFromList: syncingFromList
+                    ) {
+                        printer.labelEdited = true
+                        model.updatePrinter(printer)
+                    }
                 }
             Picker("Location", selection: $printer.location) {
                 ForEach(locationChoices, id: \.self) { choice in
@@ -83,6 +110,7 @@ private struct PrinterRow: View {
                 }
             }
             .onChange(of: printer.location) { _, location in
+                guard !syncingFromList else { return }
                 if !printer.labelEdited {
                     printer.label = PrinterLocation.automaticLabel(
                         storeNumber: current.storeNumber,
@@ -92,7 +120,9 @@ private struct PrinterRow: View {
                 model.updatePrinter(printer)
             }
             TextField("Custom location", text: $printer.location)
+                .focused(focusedField, equals: .location(printer.id))
                 .onChange(of: printer.location) { _, location in
+                    guard !syncingFromList else { return }
                     if !printer.labelEdited {
                         printer.label = PrinterLocation.automaticLabel(
                             storeNumber: current.storeNumber,
@@ -106,8 +136,19 @@ private struct PrinterRow: View {
                 Text("ePOS").tag(PrinterDriverKind.epos)
             }
             .onChange(of: printer.driver) { _, _ in
+                guard !syncingFromList else { return }
                 model.updatePrinter(printer)
             }
+            TextField("Width", text: $widthText)
+                .keyboardType(.numberPad)
+                .focused(focusedField, equals: .width(printer.id))
+                .accessibilityIdentifier("printer-width")
+                .onChange(of: widthText) { _, text in
+                    guard !syncingFromList else { return }
+                    guard let width = Int(text), width > 0 else { return }
+                    printer.widthDots = width
+                    model.updatePrinter(printer)
+                }
             Text("\(current.host):\(current.port) · \(current.model) · \(current.widthDots) dots")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -115,9 +156,9 @@ private struct PrinterRow: View {
                 model.testPrint(current)
             }
         }
-        .onAppear { printer = current }
+        .onAppear { syncFromList() }
         .onChange(of: model.printers) { _, _ in
-            printer = current
+            syncFromList()
         }
     }
 
@@ -131,5 +172,14 @@ private struct PrinterRow: View {
             items.append(printer.location)
         }
         return items
+    }
+
+    private func syncFromList() {
+        syncingFromList = true
+        printer = PrinterLabelEdit.syncingFromList(printer, list: model.printers)
+        widthText = String(printer.widthDots)
+        DispatchQueue.main.async {
+            syncingFromList = false
+        }
     }
 }

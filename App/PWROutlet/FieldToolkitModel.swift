@@ -7,7 +7,7 @@ extension FieldTestModel {
         waitSetting = PWRWaitSetting.load()
         Task { await PWRActionQueue.shared.setWait(waitSetting) }
         overrides = loadOverrides()
-        web.overrides = overrides
+        Task { await pwr.setOverrides(overrides) }
         reports = reportStore.load()
         logLines = DiagnosticsLog.shared.snapshot()
         DiagnosticsLog.shared.append(category: "app", message: "Toolkit ready")
@@ -178,7 +178,7 @@ extension FieldTestModel {
         httpsMessage = "Checking reachability…"
         Task {
             let pwr = await HTTPSCheck.check(label: "PWR", url: URL(string: NetworkHosts.pwrRootURL)!)
-            let lookup = await HTTPSCheck.check(label: "Store lookup", url: URL(string: NetworkHosts.storeLocatorOrigin)!)
+            let lookup = await HTTPSCheck.check(label: "Store lookup", url: URL(string: NetworkHosts.storeLocatorURL)!)
             httpsResults = [pwr, lookup]
             httpsMessage = [pwr.line, lookup.line].joined(separator: "\n")
             DiagnosticsLog.shared.append(category: "network", message: httpsMessage)
@@ -212,43 +212,56 @@ extension FieldTestModel {
     }
 
     func refreshPWRKit() {
-        pwrPath = web.currentPathForToolbar()
         Task {
-            signInState = await web.signInState()
-            cookieLines = await web.cookieSummaries()
+            let signedIn = await pwr.signedIn
+            signInState = signedIn ? "Signed in" : "Signed out"
+            cookieLines = await pwr.cookieSummaries()
+            pwrPath = await pwr.lastPagePath
+            accessibleStores = await pwr.accessibleStores
         }
     }
 
     func showReaderSees() {
         Task {
-            if let report = await web.readerSees() {
-                readerSeesLines = report.lines
-            } else {
-                readerSeesLines = ["The page could not be inspected."]
+            guard let store = effectiveStoreNumber else {
+                readerSeesLines = ["Find a store or type a store number first."]
+                return
             }
+            await pwr.setOverrides(overrides)
+            let status = await pwr.fetchPageForKit(expectedStore: store)
+            if status != .ok {
+                readerSeesLines = [status.plainMessage]
+                return
+            }
+            let report = await pwr.inspectFetchedPage()
+            readerSeesLines = report.lines
         }
     }
 
     func snapshotPage() {
         Task {
-            let outline = await web.snapshotOutline()
-            let image = await web.snapshotImage()
-            lastSnapshotOutline = outline
-            lastSnapshotImage = image
-            let folder = reportStore.reportFolder("snapshots")
-            if let image {
-                try? image.write(to: folder.appendingPathComponent("page.png"))
+            guard let store = effectiveStoreNumber else {
+                kitMessage = "Find a store or type a store number first."
+                return
             }
+            let status = await pwr.fetchPageForKit(expectedStore: store)
+            if status != .ok {
+                kitMessage = status.plainMessage
+                return
+            }
+            let outline = await pwr.redactedOutline()
+            lastSnapshotOutline = outline
+            let folder = reportStore.reportFolder("snapshots")
             try? outline.write(to: folder.appendingPathComponent("outline.txt"), atomically: true, encoding: .utf8)
-            kitMessage = "Snapshot saved on this phone only."
-            DiagnosticsLog.shared.append(category: "pwr", message: "Snapshot page saved locally")
+            kitMessage = "Debug outline saved on this phone only."
+            DiagnosticsLog.shared.append(category: "pwr", message: "Debug snapshot outline saved locally")
         }
     }
 
     func testOverride(_ control: AppendixNControl) {
         let selector = overrides.selector(for: control)
         Task {
-            let count = await web.testSelector(selector)
+            let count = await pwr.matchCount(selector: selector)
             overrideTestMessage = "\(control.title): \(count) match\(count == 1 ? "" : "es")"
         }
     }
@@ -256,19 +269,18 @@ extension FieldTestModel {
     func saveOverride(_ control: AppendixNControl, selector: String) {
         overrides.set(control.id, selector: selector)
         persistOverrides()
-        web.overrides = overrides
+        Task { await pwr.setOverrides(overrides) }
     }
 
     func resetOverride(_ control: AppendixNControl) {
         overrides.reset(control.id)
         persistOverrides()
-        web.overrides = overrides
+        Task { await pwr.setOverrides(overrides) }
         overrideTestMessage = "\(control.title) reset."
     }
 
     func clearPWRSession() {
-        // Same sign-out path as the Sign out button: queue cancel, live values
-        // cleared, then the login page. No separate session wipe.
+        // Same sign-out path as the Sign out button.
         signOutPWR()
         cookieLines = []
         readerSeesLines = []
@@ -276,8 +288,11 @@ extension FieldTestModel {
     }
 
     func copyPWRURL() {
-        UIPasteboard.general.string = web.currentURLForLog()
-        kitMessage = "URL copied."
+        Task {
+            let path = await pwr.lastPagePath
+            UIPasteboard.general.string = path
+            kitMessage = path.isEmpty ? "No PWR page yet." : "URL copied."
+        }
     }
 
     func refreshLog(filter: String) {
