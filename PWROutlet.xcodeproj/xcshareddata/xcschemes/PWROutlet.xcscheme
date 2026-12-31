@@ -38,6 +38,16 @@
                ReferencedContainer = "container:PWROutlet.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "B466F21DAB40F6583CEC0D8E"
+               BuildableName = "PWROutletUITests.xctest"
+               BlueprintName = "PWROutletUITests"
+               ReferencedContainer = "container:PWROutlet.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

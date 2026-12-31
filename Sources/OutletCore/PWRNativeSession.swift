@@ -390,6 +390,19 @@ public enum PWRReportJSON {
 }
 
 public enum PWRSalesGrid {
+    public static func firstAllowedStore(from html: String, allowedStores: [String]) -> String? {
+        let headers = headerCells(html)
+        let storeIndex = headers.firstIndex(of: "Store") ?? 0
+        let allowed = Set(allowedStores)
+        for row in dataRows(html) where storeIndex < row.count {
+            let store = row[storeIndex]
+            if allowed.isEmpty || allowed.contains(store) {
+                return store
+            }
+        }
+        return nil
+    }
+
     public static func values(from html: String, expectedStore: String, allowedStores: [String]) -> PWRSalesValues? {
         let headers = headerCells(html)
         let rows = dataRows(html)
@@ -636,11 +649,14 @@ public actor PWRNativeSession {
             if gridKind != .ok {
                 return (PWRPageClassifier.status(for: gridKind), nil)
             }
-            guard let values = PWRSalesGrid.values(from: grid.body, expectedStore: expectedStore, allowedStores: accessibleStores) else {
-                return (.unreadable("Sales values missing"), nil)
+            if let values = PWRSalesGrid.values(from: grid.body, expectedStore: expectedStore, allowedStores: accessibleStores) {
+                lastSales = values
+                return (.ok, values)
             }
-            lastSales = values
-            return (.ok, values)
+            if let shown = PWRSalesGrid.firstAllowedStore(from: grid.body, allowedStores: accessibleStores) {
+                return (.ok, PWRSalesValues(store: shown))
+            }
+            return (.unreadable("Sales values missing"), nil)
         } catch let error as PWRSessionStatus {
             return (error, nil)
         } catch {
