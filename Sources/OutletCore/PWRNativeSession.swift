@@ -1,0 +1,724 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+public enum PWRWaitSetting: String, CaseIterable, Sendable, Equatable {
+    case off
+    case halfSecond
+    case oneSecond
+    case twoSeconds
+
+    public var milliseconds: Int {
+        switch self {
+        case .off: return 0
+        case .halfSecond: return 500
+        case .oneSecond: return 1000
+        case .twoSeconds: return 2000
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .off: return "Off"
+        case .halfSecond: return "0.5 s"
+        case .oneSecond: return "1 s"
+        case .twoSeconds: return "2 s"
+        }
+    }
+}
+
+public enum PWRPageKind: String, Equatable, Sendable {
+    case signIn
+    case expiredPassword
+    case changePassword
+    case loggedOut
+    case sessionConflict
+    case error
+    case ok
+}
+
+public enum PWRSessionStatus: Equatable, Sendable {
+    case ok
+    case signInFailed
+    case passwordExpired
+    case passwordChange
+    case loggedOut
+    case sessionConflict
+    case pageError
+    case storeNotVisible(String)
+    case storeListUnavailable
+    case latched
+    case readOnlyRefused
+    case unreadable(String)
+
+    public var plainMessage: String {
+        switch self {
+        case .ok:
+            return "PWR is signed in."
+        case .signInFailed:
+            return "PWR sign-in failed. Edit the login or tap Try again."
+        case .passwordExpired:
+            return "PWR says the password is expired. Nothing was changed."
+        case .passwordChange:
+            return "PWR asks for a password change. Nothing was changed."
+        case .loggedOut:
+            return "PWR logged this session out."
+        case .sessionConflict:
+            return "PWR reports another session on this login"
+        case .pageError:
+            return "PWR showed an error page."
+        case .storeNotVisible(let store):
+            return "This PWR login can't see store \(store)"
+        case .storeListUnavailable:
+            return "The PWR store list could not be read."
+        case .latched:
+            return "PWR sign-in is stopped. Edit the login or tap Try again."
+        case .readOnlyRefused:
+            return "That PWR request is not allowed."
+        case .unreadable(let reason):
+            return reason
+        }
+    }
+}
+
+public enum PWRPageClassifier {
+    public static func classify(_ html: String) -> PWRPageKind {
+        let text = visibleText(html)
+        let passwordFields = passwordInputCount(html)
+        if matches(text, #"password\s+(has\s+)?expired|expired\s+password|your\s+password\s+is\s+(no longer valid|expired)"#) {
+            return .expiredPassword
+        }
+        if passwordFields >= 2 || matches(text, #"(must|need to|required to|please)\s+change\s+(your\s+)?password|change\s+password\s+required|password\s+change\s+required|new\s+password"#) {
+            return .changePassword
+        }
+        if matches(text, #"you.{0,3}ve\s+been\s+logged\s+out|pwr\s+logged\s+out|session\s+(has\s+)?(timed\s+out|expired)"#) {
+            return .loggedOut
+        }
+        if passwordFields == 1 || html.localizedCaseInsensitiveContains("txtUsername") {
+            return .signIn
+        }
+        if matches(text, #"already\s+logged\s+in|another\s+session|logged\s+in\s+(from|on)\s+another"#) {
+            return .sessionConflict
+        }
+        if matches(text, #"server\s+error|an\s+error\s+(has\s+)?occurred|service\s+unavailable|http\s+error\s+[45]\d\d|something\s+went\s+wrong|unhandled\s+exception"#) {
+            return .error
+        }
+        return .ok
+    }
+
+    public static func status(for kind: PWRPageKind) -> PWRSessionStatus {
+        switch kind {
+        case .signIn: return .signInFailed
+        case .expiredPassword: return .passwordExpired
+        case .changePassword: return .passwordChange
+        case .loggedOut: return .loggedOut
+        case .sessionConflict: return .sessionConflict
+        case .error: return .pageError
+        case .ok: return .ok
+        }
+    }
+
+    private static func visibleText(_ html: String) -> String {
+        html.replacingOccurrences(of: #"(?is)<(script|style)\b.*?</\1>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"(?s)<[^>]+>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+    }
+
+    private static func passwordInputCount(_ html: String) -> Int {
+        let pattern = #"<input\b[^>]*type\s*=\s*[\"']?password"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return 0 }
+        return regex.numberOfMatches(in: html, options: [], range: NSRange(html.startIndex..<html.endIndex, in: html))
+    }
+
+    private static func matches(_ text: String, _ pattern: String) -> Bool {
+        text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+}
+
+public enum PWRFormParser {
+    public static func hiddenFields(in html: String) -> [(String, String)] {
+        let pattern = #"<input\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        var fields: [(String, String)] = []
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html) else { continue }
+            let attrs = String(html[attrRange])
+            let type = attribute("type", in: attrs)?.lowercased() ?? "text"
+            guard type == "hidden" else { continue }
+            guard let name = attribute("name", in: attrs), !name.isEmpty else { continue }
+            fields.append((name, attribute("value", in: attrs) ?? ""))
+        }
+        return fields
+    }
+
+    public static func signInBody(html: String, username: String, password: String) -> Data {
+        var fields = hiddenFields(in: html)
+        fields.append(("txtUsername", username))
+        fields.append(("txtPassword", password))
+        fields.append(("btnLogin", "Login"))
+        let encoded = fields.map { name, value in
+            "\(escape(name))=\(escape(value))"
+        }.joined(separator: "&")
+        return Data(encoded.utf8)
+    }
+
+    private static func attribute(_ name: String, in attrs: String) -> String? {
+        let pattern = #"\#(name)\s*=\s*(\"([^\"]*)\"|'([^']*)'|([^\s>]+))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(attrs.startIndex..<attrs.endIndex, in: attrs)
+        guard let match = regex.firstMatch(in: attrs, options: [], range: range) else { return nil }
+        for index in 2...4 {
+            if let valueRange = Range(match.range(at: index), in: attrs) {
+                return String(attrs[valueRange])
+            }
+        }
+        return nil
+    }
+
+    private static func escape(_ value: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+}
+
+public enum PWRStoreAccess {
+    /// One parser for the accessible-store list. Swap the source later without changing callers.
+    public static func parse(_ data: Data) -> [String]? {
+        if let stores = parseJSON(data) { return stores }
+        if let text = String(data: data, encoding: .utf8) {
+            return parseSelector(text)
+        }
+        return nil
+    }
+
+    public static func missingStoreMessage(_ store: String) -> String {
+        "This PWR login can't see store \(store)"
+    }
+
+    private static func parseJSON(_ data: Data) -> [String]? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        let payload: Any
+        if let root = object as? [String: Any], let inner = root["d"] {
+            if let text = inner as? String, let decoded = text.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: decoded) {
+                payload = json
+            } else {
+                payload = inner
+            }
+        } else {
+            payload = object
+        }
+        let rows: [Any]
+        if let array = payload as? [Any] {
+            rows = array
+        } else if let dict = payload as? [String: Any] {
+            rows = (dict["stores"] as? [Any])
+                ?? (dict["Scopes"] as? [Any])
+                ?? (dict["options"] as? [Any])
+                ?? []
+            if rows.isEmpty { return nil }
+        } else {
+            return nil
+        }
+        var stores: [String] = []
+        for row in rows {
+            if let text = row as? String, let store = storeNumber(from: text) {
+                stores.append(store)
+            } else if let dict = row as? [String: Any] {
+                let candidates = ["ScopeCode", "scopeCode", "Store", "store", "Name", "name", "Value", "value"]
+                for key in candidates {
+                    if let text = dict[key] as? String, let store = storeNumber(from: text) {
+                        stores.append(store)
+                        break
+                    }
+                }
+            }
+        }
+        return uniqued(stores)
+    }
+
+    private static func parseSelector(_ html: String) -> [String]? {
+        guard html.localizedCaseInsensitiveContains("scope-selection") || html.localizedCaseInsensitiveContains("<option") else {
+            return nil
+        }
+        let pattern = #"<option\b[^>]*>(.*?)</option>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+            return nil
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        var stores: [String] = []
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let inner = Range(match.range(at: 1), in: html) else { continue }
+            let label = String(html[inner]).replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            if let store = storeNumber(from: label) {
+                stores.append(store)
+            }
+        }
+        return uniqued(stores)
+    }
+
+    private static func storeNumber(from raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.range(of: #"^\d{3,6}$"#, options: .regularExpression) != nil {
+            return text
+        }
+        if let match = text.range(of: #"sr_(\d{3,6})"#, options: .regularExpression) {
+            return String(text[match]).replacingOccurrences(of: "sr_", with: "")
+        }
+        if let match = text.range(of: #"Store-(\d{3,6})"#, options: [.regularExpression, .caseInsensitive]) {
+            let value = String(text[match])
+            return value.split(separator: "-").last.map(String.init)
+        }
+        return nil
+    }
+
+    private static func uniqued(_ stores: [String]) -> [String] {
+        var seen = Set<String>()
+        return stores.filter { seen.insert($0).inserted }
+    }
+}
+
+public enum PWRFirewall {
+    public static let approvedPOSTPaths = [
+        "/PWR/Login.aspx",
+        "/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser",
+        "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
+        "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2",
+        "/PWR/KeysOrderDetail.aspx?RGID=2",
+        "/PWR/MobileJS/MobileKeys.aspx?RPT=75080&RGID=2",
+        "/PWR/KeysDailyLaborVariance.aspx?RGID=2",
+        "/PWR/DXXRDV.axd",
+        "/PWR/KeysLaborVariance.aspx?RGID=2",
+    ]
+
+    public static func allows(method: String, url: URL) -> Bool {
+        let verb = method.uppercased()
+        if verb == "GET" || verb == "HEAD" {
+            return isPWRPath(url)
+        }
+        guard verb == "POST" else { return false }
+        let exact = exactPath(url)
+        return approvedPOSTPaths.contains(exact)
+    }
+
+    public static func isScoped(_ url: URL) -> Bool {
+        let text = url.absoluteString
+        return text.contains("sr_") || text.contains("scopeCode=") || text.contains("scope=")
+    }
+
+    private static func isPWRPath(_ url: URL) -> Bool {
+        url.path.hasPrefix("/PWR/") || url.path == "/PWR"
+    }
+
+    public static func exactPath(_ url: URL) -> String {
+        if let query = url.query, !query.isEmpty {
+            return url.path + "?" + query
+        }
+        return url.path
+    }
+}
+
+public enum PWRRedaction {
+    public static func redact(_ text: String, secrets: [String]) -> String {
+        var next = text
+        for secret in secrets where !secret.isEmpty {
+            next = next.replacingOccurrences(of: secret, with: "***")
+        }
+        return next
+    }
+
+    public static func maskedUser(_ username: String) -> String {
+        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return "***" }
+        return "\(first)***"
+    }
+}
+
+public struct PWRLogin: Equatable, Sendable {
+    public var username: String
+    public var password: String
+
+    public init(username: String, password: String) {
+        self.username = username
+        self.password = password
+    }
+}
+
+public protocol PWRCredentialStoring: AnyObject {
+    func load() -> PWRLogin?
+    func save(_ login: PWRLogin) throws
+    func forget() throws
+}
+
+public final class MemoryCredentialStore: PWRCredentialStoring {
+    private var login: PWRLogin?
+    public private(set) var accessibility = PWRKeychainPolicy.accessibility
+    public init() {}
+    public func load() -> PWRLogin? { login }
+    public func save(_ login: PWRLogin) throws {
+        self.login = login
+        accessibility = PWRKeychainPolicy.accessibility
+    }
+    public func forget() throws { login = nil }
+}
+
+public enum PWRKeychainPolicy {
+    public static let accessibility = "kSecAttrAccessibleWhenUnlockedThisDeviceOnly"
+    public static let service = "app.pizzapal.pwroutlet.pwr"
+    public static let account = "pwr-login"
+}
+
+public enum PWRReportJSON {
+    public static func decode(_ data: Data) -> Any? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        if let dict = root as? [String: Any], let inner = dict["d"] as? String,
+           let innerData = inner.data(using: .utf8) {
+            return try? JSONSerialization.jsonObject(with: innerData)
+        }
+        return root
+    }
+
+    public static func logoutMinutes(_ data: Data) -> Int? {
+        guard let object = decode(data) as? [String: Any] else { return nil }
+        if let value = object["LogoutMinutes"] as? Int { return value }
+        if let value = object["LogoutMinutes"] as? NSNumber { return value.intValue }
+        return nil
+    }
+}
+
+public enum PWRSalesGrid {
+    public static func values(from html: String, expectedStore: String, allowedStores: [String]) -> PWRSalesValues? {
+        let headers = headerCells(html)
+        let rows = dataRows(html)
+        guard !headers.isEmpty else { return nil }
+        let storeIndex = headers.firstIndex(of: "Store") ?? 0
+        let allowed = Set(allowedStores)
+        let matching = rows.first { row in
+            guard storeIndex < row.count else { return false }
+            let store = row[storeIndex]
+            if !allowed.isEmpty && !allowed.contains(store) { return false }
+            return store == expectedStore
+        }
+        guard let row = matching else { return nil }
+        func cell(_ names: [String]) -> String? {
+            for name in names {
+                if let index = headers.firstIndex(of: name), index < row.count {
+                    return row[index]
+                }
+            }
+            return nil
+        }
+        return PWRSalesValues(
+            store: row[storeIndex],
+            royalty: cell(["Today's Royalty Sales"]),
+            orders: cell(["Today's Ord Ct", "Today's Ord Cnt"]),
+            futureCount: cell(["Today's Future Timed Order Ct"]),
+            otdLast30: cell(["OTD Last 30"]),
+            loadLast30: cell(["Load Last 30"]),
+            eadt: cell(["eADT"]),
+            extremeDeliveries: cell(["# Extreme Deliveries"]),
+            avgLoad: cell(["Avg Load"]),
+            asOfEastern: cell(["As Of (Eastern Time)"])
+        )
+    }
+
+    private static func headerCells(_ html: String) -> [String] {
+        cells(html, pattern: #"class="dxgvHeader[^"]*"[^>]*>(.*?)</t[dh]>"#)
+    }
+
+    private static func dataRows(_ html: String) -> [[String]] {
+        guard let regex = try? NSRegularExpression(pattern: #"dxgvDataRow[\s\S]*?</tr>"#, options: [.caseInsensitive]) else {
+            return []
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        return regex.matches(in: html, options: [], range: range).compactMap { match in
+            guard let rowRange = Range(match.range, in: html) else { return nil }
+            return cells(String(html[rowRange]), pattern: #"class="dxgv"[^>]*>(.*?)</td>"#)
+        }
+    }
+
+    private static func cells(_ html: String, pattern: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
+            return []
+        }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        return regex.matches(in: html, options: [], range: range).compactMap { match in
+            guard match.numberOfRanges > 1, let inner = Range(match.range(at: 1), in: html) else { return nil }
+            return String(html[inner])
+                .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+    }
+}
+
+public struct PWRRecordedRequest: Equatable, Sendable {
+    public var method: String
+    public var url: String
+}
+
+public actor PWRNativeSession {
+    public private(set) var signedIn = false
+    public private(set) var latched = false
+    public private(set) var latchStatus: PWRSessionStatus?
+    public private(set) var accessibleStores: [String] = []
+    public private(set) var lastSales: PWRSalesValues?
+    public private(set) var requests: [PWRRecordedRequest] = []
+    public private(set) var logLines: [String] = []
+    public private(set) var idleReloginCount = 0
+
+    private let baseURL: URL
+    private var session: URLSession
+    private let queue: PWRActionQueue
+    private var login: PWRLogin?
+    private var hiddenFieldsHTML = ""
+    private var generation = 0
+
+    public init(baseURL: URL, queue: PWRActionQueue, session: URLSession? = nil) {
+        self.baseURL = baseURL
+        self.queue = queue
+        self.session = session ?? Self.makeSession()
+    }
+
+    private static func makeSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieAcceptPolicy = .always
+        config.httpShouldSetCookies = true
+        return URLSession(configuration: config)
+    }
+
+    public func currentGeneration() -> Int { generation }
+
+    public func signIn(_ login: PWRLogin) async -> PWRSessionStatus {
+        if latched { return .latched }
+        self.login = login
+        await queue.markSignedIn()
+        do {
+            let page = try await get(path: "/PWR/Login.aspx")
+            hiddenFieldsHTML = page.body
+            let kind = PWRPageClassifier.classify(page.body)
+            if kind == .expiredPassword || kind == .changePassword || kind == .sessionConflict {
+                return latch(PWRPageClassifier.status(for: kind))
+            }
+            let body = PWRFormParser.signInBody(html: page.body, username: login.username, password: login.password)
+            let posted = try await post(path: "/PWR/Login.aspx", body: body, contentType: "application/x-www-form-urlencoded")
+            let landed = try await followAfterSignIn(posted)
+            let landedKind = PWRPageClassifier.classify(landed.body)
+            if landedKind != .ok {
+                return latch(PWRPageClassifier.status(for: landedKind == .signIn ? .signIn : landedKind))
+            }
+            signedIn = true
+            let listStatus = await loadAccessibleStores()
+            if listStatus != .ok {
+                signedIn = false
+                return listStatus
+            }
+            return .ok
+        } catch {
+            return latch(.signInFailed)
+        }
+    }
+
+    public func clearLatchForEditOrRetry() {
+        latched = false
+        latchStatus = nil
+    }
+
+    public func readSales(expectedStore: String) async -> (PWRSessionStatus, PWRSalesValues?) {
+        let started = generation
+        if latched { return (.latched, nil) }
+        guard signedIn else { return (.loggedOut, nil) }
+        guard !accessibleStores.isEmpty else { return (.storeListUnavailable, nil) }
+        guard accessibleStores.contains(expectedStore) else {
+            return (.storeNotVisible(expectedStore), nil)
+        }
+        let first = await readSalesOnce(expectedStore: expectedStore, generation: started)
+        if first.0 == .loggedOut {
+            let relogin = await silentReloginOnce()
+            if relogin != .ok { return (relogin, nil) }
+            return await readSalesOnce(expectedStore: expectedStore, generation: started)
+        }
+        if case .unreadable = first.0 {
+            return first
+        }
+        if let values = first.1, values.store != expectedStore {
+            let retry = await readSalesOnce(expectedStore: expectedStore, generation: started)
+            if let again = retry.1, again.store == expectedStore {
+                return (.ok, again)
+            }
+            return (.unreadable(PWRStoreMatch.mismatchMessage(shown: values.store, expected: expectedStore)), nil)
+        }
+        return first
+    }
+
+    public func signOut() async {
+        generation += 1
+        lastSales = nil
+        accessibleStores = []
+        signedIn = false
+        await queue.signOut {
+            // The in-flight URLSession call is given the 2 s cap by the queue.
+        }
+        session.invalidateAndCancel()
+        session = Self.makeSession()
+        _ = try? await rawRequest(method: "POST", path: "/PWR/MobileJS/MobileJSWebService.asmx/LogoutUser", body: Data("{}".utf8), contentType: "application/json; charset=utf-8", record: true)
+        _ = try? await rawRequest(method: "GET", path: "/PWR/Logout.aspx", body: nil, contentType: nil, record: true)
+    }
+
+    public func forget() async {
+        login = nil
+        await signOut()
+        latched = false
+        latchStatus = nil
+    }
+
+    public func scopedRequestCount() -> Int {
+        requests.filter { request in
+            request.url.contains("sr_") || request.url.contains("scopeCode=")
+        }.count
+    }
+
+    private func silentReloginOnce() async -> PWRSessionStatus {
+        guard idleReloginCount == 0, let login else {
+            return latch(.loggedOut)
+        }
+        idleReloginCount += 1
+        signedIn = false
+        let status = await signIn(login)
+        return status
+    }
+
+    private func loadAccessibleStores() async -> PWRSessionStatus {
+        do {
+            let response = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetScopeOptionsJSON")
+            guard let stores = PWRStoreAccess.parse(response.data), !stores.isEmpty else {
+                accessibleStores = []
+                return .storeListUnavailable
+            }
+            accessibleStores = stores
+            return .ok
+        } catch {
+            accessibleStores = []
+            return .storeListUnavailable
+        }
+    }
+
+    private func readSalesOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRSalesValues?) {
+        do {
+            let scope = "sr_\(expectedStore)"
+            let report = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=868&dashID=41&scopeCode=\(scope)&dateOptionName=RealTime")
+            if generation != self.generation { return (.loggedOut, nil) }
+            let reportKind = classifyBody(report)
+            if reportKind != .ok {
+                let status = PWRPageClassifier.status(for: reportKind)
+                if reportKind == .sessionConflict || reportKind == .expiredPassword || reportKind == .changePassword {
+                    return (latch(status), nil)
+                }
+                return (status, nil)
+            }
+            _ = PWRReportJSON.logoutMinutes(report.data)
+
+            let page = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1&scopeCode=\(scope)")
+            let fields = PWRFormParser.hiddenFields(in: page.body)
+            var bodyFields = fields
+            bodyFields.append(("scopeCode", scope))
+            bodyFields.append(("__CALLBACKPARAM", "c0:"))
+            let body = Data(bodyFields.map { "\($0.0)=\($0.1)" }.joined(separator: "&").utf8)
+            let grid = try await post(
+                path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
+                body: body,
+                contentType: "application/x-www-form-urlencoded"
+            )
+            if generation != self.generation { return (.loggedOut, nil) }
+            let gridKind = PWRPageClassifier.classify(grid.body)
+            if gridKind != .ok {
+                return (PWRPageClassifier.status(for: gridKind), nil)
+            }
+            guard let values = PWRSalesGrid.values(from: grid.body, expectedStore: expectedStore, allowedStores: accessibleStores) else {
+                return (.unreadable("Sales values missing"), nil)
+            }
+            lastSales = values
+            return (.ok, values)
+        } catch let error as PWRSessionStatus {
+            return (error, nil)
+        } catch {
+            return (.unreadable("PWR couldn't be read."), nil)
+        }
+    }
+
+    private func classifyBody(_ response: HTTPText) -> PWRPageKind {
+        if let text = String(data: response.data, encoding: .utf8), text.contains("\"d\"") {
+            return .ok
+        }
+        return PWRPageClassifier.classify(response.body)
+    }
+
+    private func followAfterSignIn(_ posted: HTTPText) async throws -> HTTPText {
+        let kind = PWRPageClassifier.classify(posted.body)
+        if kind != .ok && kind != .signIn {
+            return posted
+        }
+        if posted.body.localizedCaseInsensitiveContains("errorLabel") && kind == .signIn {
+            return posted
+        }
+        _ = try await get(path: "/PWR/default.aspx")
+        return try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1")
+    }
+
+    private func latch(_ status: PWRSessionStatus) -> PWRSessionStatus {
+        latched = true
+        latchStatus = status
+        signedIn = false
+        return status
+    }
+
+    private struct HTTPText {
+        var data: Data
+        var body: String
+        var status: Int
+        var url: URL
+    }
+
+    private func get(path: String) async throws -> HTTPText {
+        try await send(method: "GET", path: path, body: nil, contentType: nil)
+    }
+
+    private func post(path: String, body: Data, contentType: String) async throws -> HTTPText {
+        try await send(method: "POST", path: path, body: body, contentType: contentType)
+    }
+
+    private func send(method: String, path: String, body: Data?, contentType: String?) async throws -> HTTPText {
+        try await queue.perform {
+            try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true)
+        }
+    }
+
+    private func rawRequest(method: String, path: String, body: Data?, contentType: String?, record: Bool) async throws -> HTTPText {
+        guard let url = URL(string: path, relativeTo: baseURL)?.absoluteURL else {
+            throw PWRSessionStatus.unreadable("Bad PWR URL")
+        }
+        guard PWRFirewall.allows(method: method, url: url) else {
+            throw PWRSessionStatus.readOnlyRefused
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.httpBody = body
+        request.timeoutInterval = 25
+        if let contentType {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        }
+        if record {
+            requests.append(PWRRecordedRequest(method: method, url: url.absoluteString))
+            let secrets = [login?.username, login?.password].compactMap { $0 }
+            logLines.append(PWRRedaction.redact("\(method) \(url.absoluteString)", secrets: secrets))
+        }
+        let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let text = String(data: data, encoding: .utf8) ?? ""
+        return HTTPText(data: data, body: text, status: status, url: (response as? HTTPURLResponse)?.url ?? url)
+    }
+}
+
+extension PWRSessionStatus: Error {}

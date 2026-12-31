@@ -43,12 +43,12 @@ final class FieldTestPWRTests: XCTestCase {
         XCTAssertEqual(values.store, "9001")
     }
 
-    func testActionsStayAtLeast1050msApart() async throws {
+    func testActionsStayAtLeastOneSecondApart() async throws {
         let clock = RecordingClock()
         let queue = PWRActionQueue(clock: clock)
         _ = try await queue.perform { 1 }
         _ = try await queue.perform { 2 }
-        XCTAssertGreaterThanOrEqual(clock.slept.reduce(0, +), 1050)
+        XCTAssertGreaterThanOrEqual(clock.slept.reduce(0, +), 1000)
     }
 }
 

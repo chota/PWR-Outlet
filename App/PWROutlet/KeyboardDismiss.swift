@@ -11,6 +11,8 @@ enum KeyboardDismiss {
     }
 }
 
+/// Keyboard Done lives on the NavigationStack so SwiftUI installs it as the
+/// keyboard accessory. A toolbar on Form alone does not appear above the pad.
 struct KeyboardDoneToolbar<Focus: Hashable>: ViewModifier {
     var focused: FocusState<Focus?>.Binding
 

@@ -12,30 +12,42 @@ final class FieldTestModel: ObservableObject {
     @Published var printerMessage = ""
     @Published var salesLines: [String] = []
     @Published var liveSales: PWRSalesValues?
-    @Published var pwrStatus = "Sign in on the PWR page."
+    @Published var pwrStatus = "PWR is signed out."
+    @Published var pwrUserLabel = "Not signed in"
+    @Published var lastReadLabel = "No read yet"
     @Published var selectedPrinterID: String?
     @Published var findingPrinters = false
     @Published var readingPWR = false
     @Published var manualDriver: PrinterDriverKind = .escpos
+    @Published var usernameText = ""
+    @Published var passwordText = ""
+    @Published var accessibleStores: [String] = []
+    @Published var waitSetting: PWRWaitSetting = .oneSecond
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
     let discovery = DevicePrinterDiscovery()
     let transport = DevicePrinterTransport()
-    let web = PWRWebController()
 
     private let printerStore: FilePrinterStore
     private let sessionStore: FileStoreSessionStore
+    private let credentials: PWRCredentialStoring
+    private let pwr: PWRNativeSession
     private var session = StoreSessionState()
     private var lastFix: StoreFixResult?
     private var sessionGate = PWRSessionGate()
 
-    init() {
+    init(
+        credentials: PWRCredentialStoring = KeychainCredentialStore(),
+        pwrBaseURL: URL = URL(string: NetworkHosts.pwrOrigin)!
+    ) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         printerStore = FilePrinterStore(url: folder.appendingPathComponent("saved-printers.json"))
         sessionStore = FileStoreSessionStore(url: folder.appendingPathComponent("store-session.json"))
+        self.credentials = credentials
+        pwr = PWRNativeSession(baseURL: pwrBaseURL, queue: .shared)
     }
 
     var effectiveStoreNumber: String? {
@@ -51,8 +63,14 @@ final class FieldTestModel: ObservableObject {
         if let override = session.overrideStoreNumber {
             overrideText = override
         }
+        if let saved = credentials.load() {
+            usernameText = saved.username
+            passwordText = ""
+            pwrUserLabel = "Saved login \(PWRRedaction.maskedUser(saved.username))"
+        }
         refreshCachedHeadline()
         location.requestWhenInUse()
+        applyWaitSetting(waitSetting)
     }
 
     func findStore() {
@@ -81,6 +99,59 @@ final class FieldTestModel: ObservableObject {
         findStore()
     }
 
+    func applyWaitSetting(_ setting: PWRWaitSetting) {
+        waitSetting = setting
+        Task { await PWRActionQueue.shared.setWait(setting) }
+    }
+
+    func signInPWR() {
+        let username = usernameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = passwordText
+        guard !username.isEmpty, !password.isEmpty else {
+            pwrStatus = "Enter the PWR username and password."
+            return
+        }
+        let login = PWRLogin(username: username, password: password)
+        do {
+            try credentials.save(login)
+        } catch {
+            pwrStatus = "The PWR login could not be saved."
+            return
+        }
+        passwordText = ""
+        pwrStatus = "Signing in to PWR…"
+        Task {
+            await pwr.clearLatchForEditOrRetry()
+            let status = await pwr.signIn(login)
+            await refreshPWRStatus(status)
+        }
+    }
+
+    func tryAgainPWR() {
+        Task {
+            await pwr.clearLatchForEditOrRetry()
+            guard let saved = credentials.load() else {
+                pwrStatus = "Enter the PWR username and password."
+                return
+            }
+            let status = await pwr.signIn(saved)
+            await refreshPWRStatus(status)
+        }
+    }
+
+    func forgetPWRLogin() {
+        try? credentials.forget()
+        usernameText = ""
+        passwordText = ""
+        accessibleStores = []
+        liveSales = nil
+        salesLines = []
+        pwrUserLabel = "Not signed in"
+        lastReadLabel = "No read yet"
+        pwrStatus = "PWR login forgotten."
+        Task { await pwr.forget() }
+    }
+
     func readPWR() {
         guard !readingPWR else { return }
         guard let expected = effectiveStoreNumber else {
@@ -92,16 +163,44 @@ final class FieldTestModel: ObservableObject {
         let generation = sessionGate.generation
         Task {
             defer { readingPWR = false }
-            let outcome = await web.readSales(expectedStore: expected)
+            if await pwr.signedIn == false {
+                if let saved = credentials.load() {
+                    let status = await pwr.signIn(saved)
+                    if status != .ok {
+                        guard sessionGate.apply(.signedOut, generation: generation) else { return }
+                        pwrStatus = status.plainMessage
+                        return
+                    }
+                    await refreshPWRStatus(status)
+                } else {
+                    pwrStatus = "Sign in to PWR first."
+                    return
+                }
+            }
+            let result = await pwr.readSales(expectedStore: expected)
+            let outcome: PWRReadOutcome
+            switch result.0 {
+            case .ok:
+                if let values = result.1 {
+                    outcome = .values(values)
+                } else {
+                    outcome = .unreadable("Sales values missing")
+                }
+            case .loggedOut:
+                outcome = .signedOut
+            default:
+                outcome = .unreadable(result.0.plainMessage)
+            }
             guard sessionGate.apply(outcome, generation: generation) else { return }
             liveSales = sessionGate.liveSales
             switch outcome {
             case .signedOut:
-                pwrStatus = "PWR is signed out. Sign in on the PWR page."
+                pwrStatus = "PWR is signed out."
                 salesLines = []
             case .values(let values):
                 pwrStatus = "PWR shows store \(values.store)"
                 salesLines = values.displayLines
+                lastReadLabel = "Last read \(Self.clock.string(from: Date()))"
             case .mismatch(let shown, let expected):
                 pwrStatus = PWRStoreMatch.mismatchMessage(shown: shown, expected: expected)
                 salesLines = []
@@ -116,8 +215,10 @@ final class FieldTestModel: ObservableObject {
         sessionGate.beginSignOut()
         liveSales = nil
         salesLines = []
-        pwrStatus = "Signed out of PWR. Sign in on the PWR page."
-        Task { await web.signOut() }
+        accessibleStores = []
+        lastReadLabel = "No read yet"
+        pwrStatus = "Signed out of PWR."
+        Task { await pwr.signOut() }
     }
 
     func useStoreForTesting(_ store: String) {
@@ -201,6 +302,16 @@ final class FieldTestModel: ObservableObject {
             } catch {
                 printerMessage = "The stats receipt could not be built."
             }
+        }
+    }
+
+    private func refreshPWRStatus(_ status: PWRSessionStatus) async {
+        accessibleStores = await pwr.accessibleStores
+        if status == .ok, let saved = credentials.load() {
+            pwrUserLabel = "Signed in as \(PWRRedaction.maskedUser(saved.username))"
+            pwrStatus = "PWR is signed in."
+        } else {
+            pwrStatus = status.plainMessage
         }
     }
 
@@ -341,4 +452,10 @@ final class FieldTestModel: ObservableObject {
         }
         persistPrinters()
     }
+
+    private static let clock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        return formatter
+    }()
 }

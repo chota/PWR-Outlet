@@ -2,7 +2,7 @@
 
 iPhone app that calculates and renders a quarter-hour shift receipt, and in the L-080-T1 field-test build can look up the store, read PWR Sales, and print to receipt printers.
 
-Slice 1 builds the pure Swift core (`OutletCore`). L-080-T1 adds the field-test screens. Printed and previewed reports use only values read live from PWR in the current session.
+Slice 1 builds the pure Swift core (`OutletCore`). L-080-T1 adds the field-test screens. L-080-T1b signs in to PWR with the in-app username and password and reads Sales in the background. Printed and previewed reports use only values read live from PWR in the current session.
 
 ## Requirements
 
@@ -37,6 +37,6 @@ Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Auto
 - `Sources/CStbTrueType` — vendored TrueType rasterizer
 - `App/PWROutlet` — SwiftUI field-test screens
 - `Tests/OutletCoreTests` — Linux `swift test` checks
-- `Tests/PWROutletAppTests` — Simulator XCTest for the synthetic PWR reader and keypad Done dismissal
+- `Tests/PWROutletAppTests` — Simulator XCTest for keypad Done dismissal, Keychain storage, and no visible web view
 - `docs/build-notes/L-080-1.md` — slice 1 build note
 - `docs/build-notes/L-080-T1.md` — field-test build note

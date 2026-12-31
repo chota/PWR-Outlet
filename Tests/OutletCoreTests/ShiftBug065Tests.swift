@@ -6,7 +6,7 @@ final class ShiftBug065Tests: XCTestCase {
     func testSHIFTSBUG065SharedQueueSerializesEveryAction() async throws {
         XCTAssertFalse(PWRReaderScript.openRealTime.contains("Sales"))
         XCTAssertFalse(PWRReaderScript.openSalesTab.contains("Real Time"))
-        XCTAssertEqual(PWRActionQueue.minimumGapMilliseconds, 1050)
+        XCTAssertEqual(PWRActionQueue.minimumGapMilliseconds, 1000)
 
         let clock = RecordingClock()
         let queue = PWRActionQueue(clock: clock)
@@ -21,7 +21,7 @@ final class ShiftBug065Tests: XCTestCase {
         XCTAssertGreaterThanOrEqual(page.scripts.count, 14)
         XCTAssertTrue(page.scripts.contains(where: { $0.contains("Real Time") && !$0.contains("'Sales'") }))
         XCTAssertTrue(page.scripts.contains(where: { $0.contains("'Sales'") && !$0.contains("Real Time") }))
-        XCTAssertGreaterThanOrEqual(clock.slept.reduce(0, +), 1050 * 13)
+        XCTAssertGreaterThanOrEqual(clock.slept.reduce(0, +), 1000 * 13)
     }
 }
 

@@ -121,19 +121,24 @@ public enum PWRQueueError: Error, Equatable {
 }
 
 public actor PWRActionQueue {
-    public static let minimumGapMilliseconds = 1050
+    public static let minimumGapMilliseconds = 1000
     public static let signOutStopCapMilliseconds = 2000
     private var lastStarted: Date?
     private var running = false
     private var signedOut = false
     private var epoch = 0
     private var cancelRunning = false
+    private var gapMilliseconds = PWRWaitSetting.oneSecond.milliseconds
     private let clock: PWRClock
 
     public static let shared = PWRActionQueue(clock: SystemPWRClock())
 
     public init(clock: PWRClock) {
         self.clock = clock
+    }
+
+    public func setWait(_ setting: PWRWaitSetting) {
+        gapMilliseconds = setting.milliseconds
     }
 
     public var isSignedOut: Bool { signedOut }
@@ -196,7 +201,7 @@ public actor PWRActionQueue {
         }
         if let lastStarted {
             let elapsed = clock.now().timeIntervalSince(lastStarted) * 1000
-            let remaining = Double(Self.minimumGapMilliseconds) - elapsed
+            let remaining = Double(gapMilliseconds) - elapsed
             if remaining > 0 {
                 await clock.sleep(milliseconds: Int(remaining.rounded(.up)))
             }
