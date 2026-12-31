@@ -27,6 +27,7 @@ struct PWRScreen: View {
                         model.readPWR()
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(model.readingPWR)
                     Spacer()
                     Button("Sign out") {
                         model.signOutPWR()

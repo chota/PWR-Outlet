@@ -14,6 +14,8 @@ final class FieldTestModel: ObservableObject {
     @Published var pwrStatus = "Sign in on the PWR page."
     @Published var selectedPrinterID: String?
     @Published var findingPrinters = false
+    @Published var readingPWR = false
+    @Published var manualDriver: PrinterDriverKind = .escpos
 
     let location = DeviceLocationClient()
     let lookup = DeviceStoreLookupClient()
@@ -66,8 +68,6 @@ final class FieldTestModel: ObservableObject {
             storeStatus = "Enter a store number."
             return
         }
-        session.overrideStoreNumber = number
-        sessionStore.save(session)
         Task { await refreshOverride(number) }
     }
 
@@ -80,12 +80,15 @@ final class FieldTestModel: ObservableObject {
     }
 
     func readPWR() {
+        guard !readingPWR else { return }
         guard let expected = effectiveStoreNumber else {
             pwrStatus = "Find a store or type a store number first."
             return
         }
+        readingPWR = true
         pwrStatus = "Reading Sales…"
         Task {
+            defer { readingPWR = false }
             let outcome = await web.readSales(expectedStore: expected)
             switch outcome {
             case .signedOut:
@@ -136,7 +139,11 @@ final class FieldTestModel: ObservableObject {
 
     func addManual(host: String, portText: String) {
         let port = Int(portText) ?? PrinterCatalog.defaultESCPOSPort
-        addPrinter(host: host, port: port)
+        addPrinter(host: host, port: port, driver: manualDriver)
+    }
+
+    func printer(id: String) -> SavedPrinter? {
+        printers.first(where: { $0.id == id })
     }
 
     func updatePrinter(_ printer: SavedPrinter) {
@@ -172,20 +179,23 @@ final class FieldTestModel: ObservableObject {
         }
     }
 
-    private func addPrinter(host: String, port: Int) {
+    private func addPrinter(host: String, port: Int, driver: PrinterDriverKind? = nil) {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard PrinterHostPolicy.isAllowed(trimmed, allowLoopback: false) else {
             printerMessage = PrinterFailure.hostNotAllowed.plainMessage
             return
         }
-        let store = effectiveStoreNumber ?? "store"
+        guard let store = effectiveStoreNumber else {
+            printerMessage = "Find a store or type a store number first."
+            return
+        }
         let location = PrinterLocation.defaultLocation
-        let driver: PrinterDriverKind = port == PrinterCatalog.defaultESCPOSPort ? .escpos : .epos
+        let chosen = driver ?? (port == PrinterCatalog.defaultESCPOSPort ? .escpos : .epos)
         let printer = SavedPrinter(
             label: PrinterLocation.automaticLabel(storeNumber: store, location: location),
             storeNumber: store,
             location: location,
-            driver: driver,
+            driver: chosen,
             host: trimmed,
             port: port
         )
@@ -263,7 +273,10 @@ final class FieldTestModel: ObservableObject {
             }
             relabelPrinters()
         } catch {
+            session.overrideStoreNumber = number
+            sessionStore.save(session)
             storeStatus = "Store \(number) could not be loaded."
+            relabelPrinters()
         }
     }
 

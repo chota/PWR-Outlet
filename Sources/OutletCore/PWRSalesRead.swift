@@ -97,6 +97,8 @@ public actor PWRActionQueue {
     private var running = false
     private let clock: PWRClock
 
+    public static let shared = PWRActionQueue(clock: SystemPWRClock())
+
     public init(clock: PWRClock) {
         self.clock = clock
     }
@@ -274,7 +276,13 @@ public struct PWRSalesReader: Sendable {
             return .signedOut
         }
         _ = try await queue.perform {
-            try await page.evaluate(PWRReaderScript.openSales)
+            try await page.evaluate(PWRReaderScript.openRealTime)
+        }
+        _ = try await queue.perform {
+            try await page.evaluate(PWRReaderScript.openSalesTab)
+        }
+        _ = try await queue.perform {
+            try await page.evaluate(PWRReaderScript.openScope)
         }
         _ = try await queue.perform {
             try await page.evaluate(PWRReaderScript.selectStore(expectedStore))

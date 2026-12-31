@@ -94,3 +94,5 @@ private final class RecordingClock: PWRClock, @unchecked Sendable {
         current = current.addingTimeInterval(Double(milliseconds) / 1000.0)
     }
 }
+
+// FieldTestPWRTests keeps its own ImmediateClock for mismatch cases.

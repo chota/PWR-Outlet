@@ -10,18 +10,13 @@ public enum PWRReaderScript {
     })()
     """
 
-    public static let openSales = """
+    public static let openRealTime = clickNamed("Real Time")
+    public static let openSalesTab = clickNamed("Sales")
+
+    public static let openScope = """
     (function() {
-      function clickText(text) {
-        var nodes = Array.prototype.slice.call(document.querySelectorAll('a, span, div, li, td, .dx-item.dx-tab'));
-        for (var i = 0; i < nodes.length; i++) {
-          var label = (nodes[i].innerText || nodes[i].textContent || '').trim();
-          if (label === text) { nodes[i].click(); return true; }
-        }
-        return false;
-      }
-      clickText('Real Time');
-      clickText('Sales');
+      var scope = document.querySelector('#scope-selection');
+      if (scope && scope.tagName !== 'SELECT') { scope.click(); }
       return 'ok';
     })()
     """
@@ -37,11 +32,23 @@ public enum PWRReaderScript {
             scope.dispatchEvent(new Event('change', { bubbles: true }));
             return 'ok';
           }
-          if (scope) { scope.click(); }
           var nodes = Array.prototype.slice.call(document.querySelectorAll('a, span, div, li, td, label'));
           for (var i = 0; i < nodes.length; i++) {
             var label = (nodes[i].innerText || nodes[i].textContent || '').trim();
             if (label === wanted) { nodes[i].click(); return 'ok'; }
+          }
+          return 'missing';
+        })()
+        """
+    }
+
+    private static func clickNamed(_ text: String) -> String {
+        """
+        (function() {
+          var nodes = Array.prototype.slice.call(document.querySelectorAll('a, span, div, li, td, .dx-item.dx-tab'));
+          for (var i = 0; i < nodes.length; i++) {
+            var label = (nodes[i].innerText || nodes[i].textContent || '').trim();
+            if (label === '\(text)') { nodes[i].click(); return 'ok'; }
           }
           return 'missing';
         })()

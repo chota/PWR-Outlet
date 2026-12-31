@@ -29,6 +29,10 @@ struct PrintersScreen: View {
                         .autocorrectionDisabled()
                     TextField("Port", text: $port)
                         .keyboardType(.numberPad)
+                    Picker("Driver", selection: $model.manualDriver) {
+                        Text("ESC/POS").tag(PrinterDriverKind.escpos)
+                        Text("ePOS").tag(PrinterDriverKind.epos)
+                    }
                     Button("Save printer") {
                         model.addManual(host: host, portText: port)
                     }
@@ -73,26 +77,58 @@ private struct PrinterRow: View {
                     model.updatePrinter(printer)
                 }
             Picker("Location", selection: $printer.location) {
-                ForEach(PrinterLocation.choices, id: \.self) { choice in
+                ForEach(locationChoices, id: \.self) { choice in
                     Text(choice).tag(choice)
                 }
             }
             .onChange(of: printer.location) { _, location in
                 if !printer.labelEdited {
                     printer.label = PrinterLocation.automaticLabel(
-                        storeNumber: printer.storeNumber,
+                        storeNumber: current.storeNumber,
                         location: location
                     )
                 }
                 model.updatePrinter(printer)
             }
-            Text("\(printer.host):\(printer.port) · \(printer.model) · \(printer.widthDots) dots")
+            TextField("Custom location", text: $printer.location)
+                .onChange(of: printer.location) { _, location in
+                    if !printer.labelEdited {
+                        printer.label = PrinterLocation.automaticLabel(
+                            storeNumber: current.storeNumber,
+                            location: location
+                        )
+                    }
+                    model.updatePrinter(printer)
+                }
+            Picker("Driver", selection: $printer.driver) {
+                Text("ESC/POS").tag(PrinterDriverKind.escpos)
+                Text("ePOS").tag(PrinterDriverKind.epos)
+            }
+            .onChange(of: printer.driver) { _, _ in
+                model.updatePrinter(printer)
+            }
+            Text("\(current.host):\(current.port) · \(current.model) · \(current.widthDots) dots")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Button("Test print") {
-                model.testPrint(printer)
+                model.testPrint(current)
             }
         }
-        .onAppear { printer = model.printers.first(where: { $0.id == printer.id }) ?? printer }
+        .onAppear { printer = current }
+        .onChange(of: model.printers) { _, _ in
+            printer = current
+        }
+    }
+
+    private var current: SavedPrinter {
+        model.printer(id: printer.id) ?? printer
+    }
+
+    private var locationChoices: [String] {
+        var items = PrinterLocation.choices
+        if !items.contains(printer.location) {
+            items.append(printer.location)
+        }
+        return items
     }
 }

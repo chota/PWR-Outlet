@@ -15,10 +15,40 @@ public enum FieldReceipts {
         now: Date
     ) -> [String] {
         if let sales {
-            var input = fixture
-            input.nowIso = isoString(now)
-            input.settings.store = sales.store
-            input.sales = P1Input.Sales(
+            return P1Callout.receiptLines(liveInput(sales: sales, now: now))
+        }
+        var sample = fixture
+        sample.nowIso = isoString(now)
+        var lines = ["TEST DATA"]
+        lines.append(contentsOf: P1Callout.receiptLines(sample))
+        return lines
+    }
+
+    public static func render(lines: [String], widthDots: Int) throws -> RenderedReceipt {
+        try ReceiptRenderer.render(lines: lines, widthDots: widthDots)
+    }
+
+    /// Sales-only live input. Unread P1 fields stay missing or unreadable.
+    /// Fixture state, sanitizer time, and previous-slot values are never copied.
+    static func liveInput(sales: PWRSalesValues, now: Date) -> P1Input {
+        P1Input(
+            schema: nil,
+            presentation: nil,
+            synthetic: nil,
+            nowIso: isoString(now),
+            settings: P1Input.Settings(
+                store: sales.store,
+                bulletPrefix: nil,
+                statEmojis: nil,
+                laborRulesScope: nil,
+                selfLabelConfigured: nil,
+                sanitizerPrepIso: nil,
+                rushDeLine: nil,
+                rushDeRackThreshold: nil
+            ),
+            schedule: nil,
+            state: nil,
+            sales: P1Input.Sales(
                 scope: sales.store,
                 todaySelected: true,
                 asOfEastern: sales.asOfEastern,
@@ -32,22 +62,16 @@ public enum FieldReceipts {
                 avgLoad: sales.avgLoad,
                 readable: true,
                 reloadedStillStale: nil
-            )
-            input.labor = nil
-            input.district = nil
-            input.futureOrders = nil
-            input.allOrders = nil
-            input.ccc = nil
-            input.rushDe = nil
-            return P1Callout.receiptLines(input)
-        }
-        var lines = ["TEST DATA"]
-        lines.append(contentsOf: P1Callout.receiptLines(fixture))
-        return lines
-    }
-
-    public static func render(lines: [String], widthDots: Int) throws -> RenderedReceipt {
-        try ReceiptRenderer.render(lines: lines, widthDots: widthDots)
+            ),
+            labor: nil,
+            district: nil,
+            futureOrders: P1Input.OrderBlock(readable: false, rows: []),
+            allOrders: nil,
+            ccc: nil,
+            rushDe: P1Input.RushDE(readable: false, rackWaiting: nil),
+            clock: nil,
+            readStatus: nil
+        )
     }
 
     private static func isoString(_ date: Date) -> String {

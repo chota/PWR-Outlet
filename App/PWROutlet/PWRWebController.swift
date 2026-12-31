@@ -43,8 +43,7 @@ final class PWRWebController: NSObject, WKNavigationDelegate, PWRPageEvaluating 
     }
 
     func readSales(expectedStore: String) async -> PWRReadOutcome {
-        let queue = PWRActionQueue(clock: SystemPWRClock())
-        let reader = PWRSalesReader(queue: queue, page: self)
+        let reader = PWRSalesReader(queue: .shared, page: self)
         let outcome = await reader.read(expectedStore: expectedStore)
         if case .values(let values) = outcome {
             lastSales = values
