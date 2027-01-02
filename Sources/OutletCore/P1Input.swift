@@ -130,6 +130,7 @@ public struct P1Input: Codable, Equatable {
         public var de: String?
         public var laborPct: String?
         public var varianceCostPct: String?
+        public var varianceCost: String?
         public var currentHours: String?
         public var idealHours: String?
         public var readable: Bool?
@@ -139,6 +140,7 @@ public struct P1Input: Codable, Equatable {
             case asOfStore = "as_of_store"
             case laborPct = "labor_pct"
             case varianceCostPct = "variance_cost_pct"
+            case varianceCost = "variance_cost"
             case currentHours = "current_hours"
             case idealHours = "ideal_hours"
         }

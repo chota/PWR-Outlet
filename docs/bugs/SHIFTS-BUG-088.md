@@ -6,20 +6,27 @@ The stats receipt said some figures couldn't be read: future orders, clocked in,
 
 ## Fix
 
-Future orders uses `Today's Future Timed Order Ct` from the Real Time Sales grid that Read Sales already loads. The other figures stay unread because the staged sources do not document an exact live request and response shape for them.
+Future orders uses the Sales grid count. Clocked in, labor, variance cost, and hours come from the captured Real Time Labor callback. Rush DE and CCCs stay unread.
 
-## Sources
+The Labor read opens `GET /PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2` and POSTs the same path. The callback argument is `926|1|sr_<store>|<store>|RealTime|<start>:<end>||||`. The captured `__CALLBACKPARAM` uses `KV|8;["<store>"]`. The current Sales read still posts to `RPT=747&RGID=1&RsgID=1` with `KV|2;[]`. The Labor request follows the capture, not the Sales URL.
+
+The store row uses the 078 matcher. `cpDPZ_PWR_GRID_LASTPARAMS` must name report 926 and the store scope. A login-page landing uses the SHIFTS-BUG-090 re-login rule.
+
+## Figure status
 
 | Figure | Source | Status |
 |---|---|---|
-| future orders | Sales grid column `Today's Future Timed Order Ct`, already read by the proven Sales request | proven as a count |
-| clocked in | `pwr-shift-callouts/SKILL.md` names Real Time Labor. No exact live request or response shape. | missing |
-| labor | same skill, Real Time Labor `Total Labor %`. SCR-13 Daily Labor Variance was not run live. | missing |
-| variance cost | same skill, Real Time Labor `Variance Cost %`. No exact live request. | missing |
-| hours | same skill, current and ideal hours. No exact live request. | missing |
-| rush DE | `pwr-shift-callouts/SKILL.md` says where PWR shows this is unknown. | missing |
-| CCCs | skill names Cust Care Case List Detail. No endpoint or response shape. | missing |
+| future orders | Sales grid `Today's Future Timed Order Ct` | wired |
+| clocked in | Labor 926 `# DE` + `# Inside` | wired |
+| labor | Labor 926 `Total Labor %` | wired |
+| variance cost | Labor 926 `Variance Cost` and `Variance Cost %` | wired |
+| hours | Labor 926 `Current Labor Hours` / `Current Ideal Hours` | wired |
+| rush DE | report 268 captured only with the All filter, and GetReportJSON has returned 500 live | unread |
+| CCCs | no capture | couldn't check |
 
 ## Tests
 
-`testSalesFutureCountPrintsAndOtherUnreadFiguresStayListed`
+- `testLaborFixtureReadsHeaderNamesAndNegativePercents`
+- `testLaborMissingHeaderLeavesThatFigureUnread`
+- `testLaborReadUsesCapturedCallbackAndFixture`
+- `testSalesFutureCountPrintsAndOtherUnreadFiguresStayListed`

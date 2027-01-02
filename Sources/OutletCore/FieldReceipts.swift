@@ -22,8 +22,8 @@ public enum FieldReceipts {
         ]
     }
 
-    public static func statsLines(sales: PWRSalesValues, now: Date, storeNumber: String? = nil) -> [String] {
-        P1Callout.receiptLines(liveInput(sales: sales, now: now, storeNumber: storeNumber))
+    public static func statsLines(sales: PWRSalesValues, now: Date, storeNumber: String? = nil, labor: PWRLaborValues? = nil) -> [String] {
+        P1Callout.receiptLines(liveInput(sales: sales, now: now, storeNumber: storeNumber, labor: labor))
     }
 
     public static func render(lines: [String], widthDots: Int) throws -> RenderedReceipt {
@@ -31,7 +31,7 @@ public enum FieldReceipts {
     }
 
     /// Sales-only live input. Unread P1 fields stay missing or unreadable.
-    static func liveInput(sales: PWRSalesValues, now: Date, storeNumber: String? = nil) -> P1Input {
+    static func liveInput(sales: PWRSalesValues, now: Date, storeNumber: String? = nil, labor: PWRLaborValues? = nil) -> P1Input {
         let store = {
             if let storeNumber, !storeNumber.isEmpty { return storeNumber }
             return sales.store
@@ -68,7 +68,20 @@ public enum FieldReceipts {
                 readable: true,
                 reloadedStillStale: nil
             ),
-            labor: nil,
+            labor: labor.map {
+                P1Input.Labor(
+                    scope: store,
+                    asOfStore: $0.asOfStore,
+                    inside: $0.inside,
+                    de: $0.de,
+                    laborPct: $0.laborPct,
+                    varianceCostPct: $0.varianceCostPct,
+                    varianceCost: $0.varianceCost,
+                    currentHours: $0.currentHours,
+                    idealHours: $0.idealHours,
+                    readable: true
+                )
+            },
             district: nil,
             futureOrders: nil,
             allOrders: nil,

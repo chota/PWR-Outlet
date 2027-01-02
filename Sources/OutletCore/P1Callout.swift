@@ -322,27 +322,24 @@ private extension P1Callout {
 
         values.readable = true
 
-        if !values.minimal, let clocked = values.clocked {
-            head.append("👥 \(clocked) clocked in")
+        if !values.minimal, let clocked = values.clocked, let de = values.de, let inside = values.inside {
+            head.append("👥 \(clocked) clocked in (\(de) DE, \(inside) inside)")
         }
         if !values.minimal, let laborPct = values.laborPct {
             tail.append("🧮 labor \(Formats.pct(laborPct))")
         }
         if !values.minimal, let variance = values.variancePct {
-            tail.append("⚖️ variance cost \(Formats.pct(variance))")
+            if let dollars = labor?.varianceCost, case .number(let amount) = P1Parse.parseNumber(dollars) {
+                tail.append("⚖️ variance cost \(Formats.pct(variance)) \(Formats.money(amount))")
+            } else {
+                tail.append("⚖️ variance cost \(Formats.pct(variance))")
+            }
         }
-        if !values.minimal,
-           let current = values.currentHours,
-           let ideal = values.idealHours,
-           let laborPct = values.laborPct,
-           let variance = values.variancePct,
-           laborPct > 29.0 || variance > 0.9 {
+        if !values.minimal, let current = values.currentHours, let ideal = values.idealHours {
             let delta = Formats.round1(current - ideal)
             tail.append("🕒 hours \(Formats.oneDecimal(current)) current / \(Formats.oneDecimal(ideal)) ideal \(Formats.hoursDelta(delta))")
         } else if !values.minimal && (values.currentHours == nil || values.idealHours == nil) {
-            if values.laborPct.map({ $0 > 29.0 }) == true || values.variancePct.map({ $0 > 0.9 }) == true {
-                unreadable.append("hours")
-            }
+            unreadable.append("hours")
         }
 
         return values

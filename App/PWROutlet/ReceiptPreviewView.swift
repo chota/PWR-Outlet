@@ -79,7 +79,8 @@ struct ReceiptPreviewView: View {
             let lines = FieldReceipts.statsLines(
                 sales: sales,
                 now: Date(),
-                storeNumber: model.effectiveStoreNumber ?? sales.store
+                storeNumber: model.effectiveStoreNumber ?? sales.store,
+                labor: model.liveLabor
             )
             let rendered = try ReceiptRenderer.render(lines: lines, widthDots: widthDots)
             image = makeImage(rendered)

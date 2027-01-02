@@ -237,6 +237,10 @@ final class FakePWRServer: @unchecked Sendable {
                 return text("forbidden", type: "text/plain", status: "403 Forbidden")
             }
             if conflictOnRead { return html(FakePWRPages.conflict) }
+            if body.contains("926") {
+                let fixture = (try? String(contentsOf: FixtureSupport.fixtureURL("real-time-labor-926-callback.fixture.txt"), encoding: .utf8)) ?? ""
+                return text(fixture, type: "text/plain")
+            }
             if target.contains("RPT=4") || target.contains("RPT=710") {
                 if keysGridStatus500 {
                     return text("error", type: "text/plain", status: "500 Internal Server Error")

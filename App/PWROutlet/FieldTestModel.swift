@@ -15,6 +15,7 @@ final class FieldTestModel: ObservableObject {
     @Published var printerMessage = ""
     @Published var salesLines: [String] = []
     @Published var liveSales: PWRSalesValues?
+    @Published var liveLabor: PWRLaborValues?
     @Published var pwrStatus = "PWR is signed out."
     @Published var pwrUserLabel = "Not signed in"
     @Published var lastReadLabel = "No read yet"
@@ -388,6 +389,12 @@ final class FieldTestModel: ObservableObject {
             }
             guard sessionGate.apply(outcome, generation: generation) else { return }
             liveSales = sessionGate.liveSales
+            if case .values = outcome {
+                let labor = await pwr.readLabor(expectedStore: expected)
+                liveLabor = labor.0 == .ok ? labor.1 : nil
+            } else {
+                liveLabor = nil
+            }
             switch outcome {
             case .signedOut:
                 pwrStatus = "PWR is signed out."
@@ -695,7 +702,8 @@ final class FieldTestModel: ObservableObject {
                 let lines = FieldReceipts.statsLines(
                     sales: sales,
                     now: Date(),
-                    storeNumber: effectiveStoreNumber ?? sales.store
+                    storeNumber: effectiveStoreNumber ?? sales.store,
+                    labor: liveLabor
                 )
                 await send(lines: lines, printer: printer)
             } catch {

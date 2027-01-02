@@ -13,7 +13,7 @@ Timed orders:
 💵 royalty $1,204.50
 🧾 52 orders
 📅 2 future orders worth noting (and two more later)
-👥 5 clocked in
+👥 5 clocked in (2 DE, 3 inside)
 🚨 extreme deliveries 2
 📦 avg load 4.3 (up 0.3)
 📊 last 30 6.2

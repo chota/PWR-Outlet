@@ -353,7 +353,7 @@ public enum KeysReportParse {
             }
             return storeCellShape(header)
         }.joined(separator: "|")
-        let raw = grid.rows.first ?? []
+        let raw = DXGridParser.parse(reply).rawRows.first ?? []
         let aligned = alignedCells(raw, headerCount: grid.headers.count)
         let leading = max(0, raw.count - aligned.count)
         let store = storeCellText(raw, headers: grid.headers)
@@ -658,11 +658,9 @@ public enum KeysReportParse {
     }
 
     private static func footerValue(_ grid: DXGrid, header: String) -> String? {
-        guard let index = grid.headers.firstIndex(of: header) else { return nil }
         for row in grid.footers {
-            if index < row.count {
-                let value = row[index]
-                if !value.isEmpty { return value }
+            if let value = DXGridParser.cell(in: row, headers: grid.headers, names: [header]), !value.isEmpty {
+                return value
             }
         }
         return nil
@@ -676,13 +674,12 @@ struct DXGrid {
     var footers: [[String]]
 
     static func parse(_ html: String) -> DXGrid {
-        let decoded = KeysReportParse.decodedReply(html).html
-        let parsedRows = rowBlocks(decoded, rowClass: "dxgvDataRow")
+        let parsed = DXGridParser.parse(html)
         return DXGrid(
-            headers: headerCells(decoded),
-            rows: parsedRows.map(\.cells),
-            rowHTML: parsedRows.map(\.html),
-            footers: rows(decoded, rowClass: "dxgvFooter") + footerRow(decoded)
+            headers: parsed.headers,
+            rows: parsed.rows,
+            rowHTML: parsed.rowHTML,
+            footers: parsed.footers
         )
     }
 

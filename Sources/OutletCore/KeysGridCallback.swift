@@ -39,6 +39,13 @@ public enum KeysGridCallback {
         return "c0:KV|2;[];FR|2;-1;CT|2;{};CR|2;{};GB|\(command.utf16.count);\(command);"
     }
 
+    /// Captured Real Time Labor callback. KV length is the UTF-16 count of ["store"].
+    public static func laborCallbackParam(store: String, args: String) -> String {
+        let command = "14|CUSTOMCALLBACK\(args.utf16.count)|\(args)"
+        let selected = "[\"\(store)\"]"
+        return "c0:KV|\(selected.utf16.count);\(selected);FR|2;-1;CT|2;{};CR|2;{};GB|\(command.utf16.count);\(command);"
+    }
+
     public static func argsShape(_ args: String) -> String {
         String(args.map { $0.isNumber ? "9" : $0 })
     }
