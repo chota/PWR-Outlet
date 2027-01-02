@@ -26,6 +26,7 @@ public final class DiagnosticsLog: @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
     private var entries: [DiagnosticsEntry] = []
+    private var storedBytes = 0
 
     public init(url: URL) {
         self.url = url
@@ -55,8 +56,13 @@ public final class DiagnosticsLog: @unchecked Sendable {
         let entry = DiagnosticsEntry(date: date, category: category, message: redacted)
         lock.lock()
         entries.append(entry)
-        trimLocked()
-        persistLocked()
+        storedBytes += entry.line.utf8.count + 1
+        if storedBytes > Self.maxBytes {
+            trimLocked()
+            persistLocked()
+        } else {
+            appendLocked(entry.line)
+        }
         lock.unlock()
     }
 
@@ -84,6 +90,7 @@ public final class DiagnosticsLog: @unchecked Sendable {
     public func clear() {
         lock.lock()
         entries = []
+        storedBytes = 0
         persistLocked()
         lock.unlock()
     }
@@ -104,6 +111,54 @@ public final class DiagnosticsLog: @unchecked Sendable {
         return formatter.string(from: date) + " CT"
     }
 
+    /// Split glued lines and keep only the innermost stamped entry.
+    public static func repairedLines(from text: String) -> [String] {
+        var lines: [String] = []
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw)
+            if line.isEmpty { continue }
+            for piece in splitGlued(line).map(innermost) {
+                if piece.contains("[log]"), piece.hasSuffix("[log]") || piece.hasSuffix("[log] ") {
+                    continue
+                }
+                lines.append(piece)
+            }
+        }
+        return lines
+    }
+
+    private static func splitGlued(_ line: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: #"\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}:\d{2} [AP]M CT"#) else {
+            return [line]
+        }
+        let range = NSRange(line.startIndex..<line.endIndex, in: line)
+        let matches = regex.matches(in: line, options: [], range: range)
+        guard matches.count > 1 else { return [line] }
+        var pieces: [String] = []
+        for (index, match) in matches.enumerated() {
+            guard let start = Range(match.range, in: line)?.lowerBound else { continue }
+            let end: String.Index
+            if index + 1 < matches.count, let next = Range(matches[index + 1].range, in: line)?.lowerBound {
+                end = next
+            } else {
+                end = line.endIndex
+            }
+            let piece = String(line[start..<end]).trimmingCharacters(in: .whitespaces)
+            if !piece.isEmpty { pieces.append(piece) }
+        }
+        return pieces.isEmpty ? [line] : pieces
+    }
+
+    private static func innermost(_ line: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"\d{4}-\d{2}-\d{2} \d{1,2}:\d{2}:\d{2} [AP]M CT \[[^\]]+\] "#) else {
+            return line
+        }
+        let range = NSRange(line.startIndex..<line.endIndex, in: line)
+        let matches = regex.matches(in: line, options: [], range: range)
+        guard let last = matches.last, let start = Range(last.range, in: line)?.lowerBound else { return line }
+        return String(line[start...])
+    }
+
     private func load() {
         guard let data = try? Data(contentsOf: url),
               let text = String(data: data, encoding: .utf8)
@@ -112,27 +167,52 @@ public final class DiagnosticsLog: @unchecked Sendable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = P1Parse.chicago
         formatter.dateFormat = "yyyy-MM-dd h:mm:ss a"
-        for line in text.split(separator: "\n") {
-            let raw = String(line)
-            entries.append(DiagnosticsEntry(date: Date(), category: "log", message: raw))
+        var repaired = false
+        for line in Self.repairedLines(from: text) {
+            if let entry = parse(line, formatter: formatter) {
+                entries.append(entry)
+                storedBytes += entry.line.utf8.count + 1
+            }
+            if line != text { repaired = true }
         }
+        if repaired || !text.hasSuffix("\n") {
+            persistLocked()
+        }
+    }
+
+    private func parse(_ line: String, formatter: DateFormatter) -> DiagnosticsEntry? {
+        guard let bracket = line.range(of: " [") else { return nil }
+        let stamp = String(line[..<bracket.lowerBound]).replacingOccurrences(of: " CT", with: "")
+        let rest = String(line[bracket.upperBound...])
+        guard let close = rest.firstIndex(of: "]") else { return nil }
+        let category = String(rest[..<close])
+        let message = String(rest[rest.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+        let date = formatter.date(from: stamp) ?? Date()
+        return DiagnosticsEntry(date: date, category: category, message: message)
     }
 
     private func trimLocked() {
-        var blob = entries.map(\.line).joined(separator: "\n")
-        while blob.utf8.count > Self.maxBytes, !entries.isEmpty {
-            entries.removeFirst()
-            blob = entries.map(\.line).joined(separator: "\n")
+        while storedBytes > Self.maxBytes, !entries.isEmpty {
+            let removed = entries.removeFirst()
+            storedBytes -= removed.line.utf8.count + 1
         }
     }
 
-    private func persistLocked() {
-        let blob = entries.map(\.line).joined(separator: "\n")
-        try? blob.write(to: url, atomically: true, encoding: .utf8)
-        if let handle = try? FileHandle(forWritingTo: url) {
-            try? handle.synchronize()
-            try? handle.close()
+    private func appendLocked(_ line: String) {
+        let payload = Data((line + "\n").utf8)
+        if !FileManager.default.fileExists(atPath: url.path) {
+            FileManager.default.createFile(atPath: url.path, contents: nil)
         }
+        guard let handle = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: payload)
+        try? handle.synchronize()
+    }
+
+    private func persistLocked() {
+        let blob = entries.map(\.line).joined(separator: "\n") + (entries.isEmpty ? "" : "\n")
+        try? blob.write(to: url, atomically: true, encoding: .utf8)
     }
 }
 

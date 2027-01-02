@@ -1,6 +1,6 @@
 import Foundation
 
-public struct LaidOutLine: Equatable {
+public struct LaidOutLine: Equatable, Sendable {
     public var source: String
     public var wrapped: [String]
     public var inkMinX: Int
@@ -9,7 +9,7 @@ public struct LaidOutLine: Equatable {
     public var inkMaxY: Int
 }
 
-public struct RenderedReceipt: Equatable {
+public struct RenderedReceipt: Equatable, Sendable {
     public var width: Int
     public var height: Int
     /// Row-major pixels: 0 = white, 1 = black. Count is width * height.

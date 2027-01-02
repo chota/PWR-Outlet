@@ -23,6 +23,7 @@ enum ReporterPresenter {
         if presenter is ReporterHostingController { return }
         if presenter.presentedViewController is ReporterHostingController { return }
 
+        model.pendingScreenshot = captureScreen(window: window, presenter: presenter)
         let host = ReporterHostingController(model: model)
         host.modalPresentationStyle = .pageSheet
         presentedHost = host
@@ -40,6 +41,16 @@ enum ReporterPresenter {
         if host.presentingViewController != nil {
             host.dismiss(animated: true)
         }
+    }
+
+    static func captureScreen(window: UIWindow, presenter: UIViewController) -> Data? {
+        let view = presenter.view ?? window
+        let bounds = view.bounds.isEmpty ? window.bounds : view.bounds
+        let renderer = UIGraphicsImageRenderer(bounds: bounds)
+        let image = renderer.image { _ in
+            view.drawHierarchy(in: bounds, afterScreenUpdates: false)
+        }
+        return image.pngData()
     }
 
     static func topmostViewController(from root: UIViewController) -> UIViewController {

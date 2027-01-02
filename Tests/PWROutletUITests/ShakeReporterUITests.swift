@@ -28,6 +28,14 @@ final class ShakeReporterUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    func testShakeOnReportsOpensReporter() {
+        let app = launchApp()
+        openTab(app, label: "Reports", identifier: "tab-reports")
+        XCTAssertTrue(app.buttons["report-club-time"].waitForExistence(timeout: 5))
+        simulateShake(app)
+        assertReporterOpen(app)
+    }
+
     func testShakeInsideTapeSheetOpensReporter() {
         let app = launchApp(resetTape: true)
         openTab(app, label: "Tape", identifier: "tab-tape")

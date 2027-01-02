@@ -15,6 +15,10 @@ final class FieldTestModel: ObservableObject {
     @Published var printerMessage = ""
     @Published var salesLines: [String] = []
     @Published var liveSales: PWRSalesValues?
+    @Published var liveLabor: PWRLaborValues?
+    var liveCCC: PWRCCCParse.Outcome?
+    var liveRackTotal: Int?
+    var liveRackReadable = false
     @Published var pwrStatus = "PWR is signed out."
     @Published var pwrUserLabel = "Not signed in"
     @Published var lastReadLabel = "No read yet"
@@ -62,6 +66,17 @@ final class FieldTestModel: ObservableObject {
     @Published var logFilter = "All"
     @Published var reports: [ProblemReport] = []
     @Published var showReporter = false
+    var pendingScreenshot: Data?
+    @Published var reportKind: OnDemandReportKind?
+    @Published var reportGathering = false
+    @Published var reportPercent = 0
+    @Published var reportStep = ""
+    @Published var reportMessage = ""
+    @Published var reportPreview: RenderedReceipt?
+    @Published var reportPrepared: PreparedReportPrint?
+    @Published var mbrDate = ReportCalendar.yesterday(from: Date())
+    @Published var mbrGoals = MBRGoalsTable.load()
+    var lastReportOutcome: ReportGatherOutcome?
     @Published var reporterSaveMessage = ""
     @Published var reporterShareURL: URL?
     @Published var tapeEntries: [TapeEntry] = []
@@ -87,6 +102,10 @@ final class FieldTestModel: ObservableObject {
     private var signedOutGate = SignedOutGate()
     private var lastFix: StoreFixResult?
     private var sessionGate = PWRSessionGate()
+    private var reportCancel = ReportCancelFlag()
+    var reportSessionOverride: PWRReportSession?
+    var reportTransportOverride: PrinterTransport?
+    var reportAllowLoopback = false
 
     init(
         credentials: PWRCredentialStoring = KeychainCredentialStore(),
@@ -114,12 +133,31 @@ final class FieldTestModel: ObservableObject {
             usernameText = ""
             passwordText = ""
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-seed-printer") {
+            seedPrinterForUITest()
+        }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-ui-testing"),
            ProcessInfo.processInfo.arguments.contains("-uitest-reset-tape") {
             resetTapeForUITest()
         }
         #endif
+    }
+
+    /// UI-test only. Seeds one synthetic saved printer so Test print has a real row.
+    func seedPrinterForUITest() {
+        let printer = SavedPrinter(
+            id: "uitest-printer",
+            label: "2801 - Counter",
+            storeNumber: "2801",
+            location: "Counter",
+            host: "192.0.2.10",
+            port: 9100
+        )
+        printerStore.save([printer])
+        printers = [printer]
+        pickedStoreStore.save("2801")
+        pickedStore = "2801"
     }
 
     /// UI-test only. Clears leftover Simulator tape rows and seeds one synthetic entry.
@@ -168,6 +206,11 @@ final class FieldTestModel: ObservableObject {
         signedOutGate.canRead && !readingPWR && pickedStore != nil
     }
 
+    /// Shared picked store. Reports read this value, not a typed field or location.
+    var pickedStoreNumber: String? {
+        effectiveStoreNumber
+    }
+
     var pwrSessionOpen: Bool {
         signedOutGate.canRead
     }
@@ -178,7 +221,10 @@ final class FieldTestModel: ObservableObject {
 
     func start() {
         session = sessionStore.load()
-        printers = printerStore.load()
+        printers = SavedPrinterBook.collapse(printerStore.load())
+        if printers != printerStore.load() {
+            printerStore.save(printers)
+        }
         tapeStore.prune()
         tapeEntries = tapeStore.snapshot()
         if selectedPrinterID == nil {
@@ -322,7 +368,8 @@ final class FieldTestModel: ObservableObject {
         Task {
             defer { readingPWR = false }
             DiagnosticsLog.shared.append(category: "pwr", message: "Read Sales for store \(expected)")
-            if await pwr.signedIn == false {
+            let isSignedIn = await pwr.signedIn
+            if !isSignedIn {
                 pwrStatus = "Sign in to PWR first."
                 return
             }
@@ -334,15 +381,31 @@ final class FieldTestModel: ObservableObject {
                 if let values = result.1 {
                     outcome = .values(values)
                 } else {
-                    outcome = .unreadable("Sales values missing")
+                    outcome = .unreadable("PWR returned no store row for Sales")
                 }
             case .loggedOut:
                 outcome = .signedOut
+            case .unreadable(let reason) where reason.hasPrefix("Signed out of PWR"):
+                outcome = .unreadable(reason)
             default:
                 outcome = .unreadable(result.0.plainMessage)
             }
             guard sessionGate.apply(outcome, generation: generation) else { return }
             liveSales = sessionGate.liveSales
+            if case .values = outcome {
+                let labor = await pwr.readLabor(expectedStore: expected)
+                liveLabor = labor.0 == .ok ? labor.1 : nil
+                let ccc = await pwr.readCCCs(expectedStore: expected)
+                liveCCC = ccc.0 == .ok ? ccc.1 : .unchecked
+                let rack = await pwr.readDriversNeeded(expectedStore: expected)
+                liveRackReadable = rack.0 == .ok
+                liveRackTotal = rack.1
+            } else {
+                liveLabor = nil
+                liveCCC = nil
+                liveRackReadable = false
+                liveRackTotal = nil
+            }
             switch outcome {
             case .signedOut:
                 pwrStatus = "PWR is signed out."
@@ -364,6 +427,10 @@ final class FieldTestModel: ObservableObject {
     func signOutPWR() {
         sessionGate.beginSignOut()
         signedOutGate.markSignedOut()
+        reportCancel.cancel()
+        reportPreview = nil
+        reportPrepared = nil
+        lastReportOutcome = nil
         pwrSignedIn = false
         liveSales = nil
         salesLines = []
@@ -388,6 +455,174 @@ final class FieldTestModel: ObservableObject {
         pwrSignedIn = true
     }
 
+    func startReport(_ kind: OnDemandReportKind) {
+        guard !reportGathering else { return }
+        guard signedOutGate.canRead else {
+            reportMessage = "Sign in to PWR first."
+            return
+        }
+        guard let store = pickedStoreNumber else {
+            reportMessage = "Pick a store first."
+            return
+        }
+        if kind == .mbrGoals, ReportCalendar.isTodayOrFuture(mbrDate, now: Date()) {
+            reportMessage = "Pick a past day. Today and future dates are not available."
+            return
+        }
+        reportKind = kind
+        reportGathering = true
+        reportPercent = 0
+        reportStep = "Starting"
+        reportMessage = ""
+        reportPreview = nil
+        reportPrepared = nil
+        reportCancel = ReportCancelFlag()
+        let cancel = reportCancel
+        let date = mbrDate
+        let goals = mbrGoals
+        let generation = sessionGate.generation
+        Task {
+            let reader: PWRReportSession
+            if let reportSessionOverride {
+                reader = reportSessionOverride
+            } else {
+                let isSignedIn = await pwr.signedIn
+                if !signedOutGate.canRead || !isSignedIn {
+                    reportGathering = false
+                    reportMessage = "Sign in to PWR first."
+                    return
+                }
+                reader = pwr
+            }
+            let gatherer = ReportGatherer(session: reader, goals: goals, now: Date())
+            let outcome = await gatherer.gather(
+                kind: kind,
+                store: store,
+                mbrDate: date,
+                cancel: cancel,
+                progress: { progress in
+                    Task { @MainActor in
+                        guard self.sessionGate.generation == generation, self.signedOutGate.canRead else { return }
+                        self.reportPercent = progress.percent
+                        self.reportStep = progress.step
+                    }
+                }
+            )
+            guard sessionGate.generation == generation, signedOutGate.canRead else {
+                reportGathering = false
+                reportPreview = nil
+                reportPrepared = nil
+                lastReportOutcome = nil
+                return
+            }
+            reportGathering = false
+            lastReportOutcome = outcome
+            switch outcome {
+            case .cancelled:
+                reportMessage = "Report cancelled."
+                reportPreview = nil
+                reportPrepared = nil
+            case .failed(let reason):
+                reportMessage = reason
+                reportPreview = nil
+                reportPrepared = nil
+            default:
+                renderCurrentReport()
+            }
+        }
+    }
+
+    func cancelReport() {
+        reportCancel.cancel()
+        reportStep = "Cancelling after the current read"
+    }
+
+    func refreshReportPreview() {
+        renderCurrentReport()
+    }
+
+    private func renderCurrentReport() {
+        guard let outcome = lastReportOutcome else { return }
+        do {
+            let printer = selectedPrinter()
+            let width = printer?.widthDots ?? PrinterCatalog.defaultWidthDots
+            guard let receipt = try OnDemandReportRender.render(outcome, widthDots: width) else {
+                reportMessage = "The report could not be rendered."
+                return
+            }
+            reportPreview = receipt
+            if let printer {
+                reportPrepared = ReportPrintPath.prepare(receipt: receipt, printer: printer)
+            } else {
+                reportPrepared = nil
+            }
+            recordProposedPreview(receipt)
+            reportPercent = 100
+            reportStep = "Preview ready"
+            reportMessage = printer == nil ? "Choose a printer, then tap Print." : ""
+        } catch {
+            reportMessage = "The report could not be rendered."
+        }
+    }
+
+    func printReport() {
+        guard signedOutGate.canRead else {
+            reportMessage = "Sign in to PWR first."
+            return
+        }
+        guard let prepared = reportPrepared ?? reportPreview.flatMap({ receipt in
+            selectedPrinter().map { ReportPrintPath.prepare(receipt: receipt, printer: $0) }
+        }) else {
+            reportMessage = "Gather a report first."
+            return
+        }
+        reportMessage = "Sending report…"
+        let transport = reportTransportOverride ?? transport
+        let allowLoopback = reportAllowLoopback
+        let generation = sessionGate.generation
+        Task {
+            guard sessionGate.generation == generation, signedOutGate.canRead else { return }
+            let result = await TapePrint.send(
+                receipt: prepared.receipt,
+                printer: prepared.printer,
+                store: tapeStore,
+                transport: transport,
+                allowLoopback: allowLoopback,
+                title: reportKind?.title ?? "Report"
+            )
+            tapeEntries = tapeStore.snapshot()
+            if TapeOnlyPrinter.isTapeOnly(prepared.printer) {
+                reportMessage = "Added to the tape."
+            } else {
+                switch result {
+                case .printed:
+                    reportMessage = "Printed on \(prepared.printer.label)."
+                case .sentUnconfirmed:
+                    reportMessage = "Sent to \(prepared.printer.label)."
+                case .failed(let failure):
+                    reportMessage = failure.plainMessage
+                case .unknown:
+                    reportMessage = "The printer did not confirm the job."
+                }
+            }
+        }
+    }
+
+    func saveMBRGoals(_ table: MBRGoalsTable) {
+        var next = table
+        next.markEdited()
+        mbrGoals = next
+        next.save()
+    }
+
+    func selectedPrinter() -> SavedPrinter? {
+        if let id = selectedPrinterID, TapeOnlyPrinter.isTapeOnly(id: id) {
+            return tapeOnlyPrinter()
+        }
+        guard let id = selectedPrinterID else { return tapeOnlyPrinter() }
+        return printers.first(where: { $0.id == id }) ?? tapeOnlyPrinter()
+    }
+
     func startDiscovery() {
         findingPrinters = true
         printerMessage = "Looking for printers on the local network…"
@@ -409,7 +644,18 @@ final class FieldTestModel: ObservableObject {
     }
 
     func addDiscovered(_ item: DiscoveredPrinter) {
+        guard item.receiptCapable else {
+            printerMessage = ReceiptPrinterProbe.notReceipt
+            return
+        }
         addPrinter(host: item.host, port: item.port == 0 ? PrinterCatalog.defaultESCPOSPort : item.port)
+    }
+
+    func deletePrinter(id: String) {
+        printers.removeAll { $0.id == id }
+        persistPrinters()
+        if selectedPrinterID == id { selectedPrinterID = TapeOnlyPrinter.id }
+        printerMessage = "Deleted"
     }
 
     func addManual(host: String, portText: String) {
@@ -467,7 +713,11 @@ final class FieldTestModel: ObservableObject {
                 let lines = FieldReceipts.statsLines(
                     sales: sales,
                     now: Date(),
-                    storeNumber: effectiveStoreNumber ?? sales.store
+                    storeNumber: effectiveStoreNumber ?? sales.store,
+                    labor: liveLabor,
+                    ccc: liveCCC,
+                    rackTotal: liveRackTotal,
+                    rackReadable: liveRackReadable
                 )
                 await send(lines: lines, printer: printer)
             } catch {
@@ -521,10 +771,10 @@ final class FieldTestModel: ObservableObject {
             host: trimmed,
             port: port
         )
-        printers.append(printer)
+        printers = SavedPrinterBook.saving(printer, into: printers)
         persistPrinters()
-        selectedPrinterID = printer.id
-        printerMessage = "Saved \(printer.label)."
+        selectedPrinterID = printers.first(where: { $0.host == printer.host && $0.port == printer.port })?.id ?? printer.id
+        printerMessage = "Saved"
     }
 
     private func persistPrinters() {

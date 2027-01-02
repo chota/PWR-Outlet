@@ -28,7 +28,7 @@ Regenerate the Xcode project after source changes:
 python3 scripts/generate_project.py
 ```
 
-Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Automatic; pass `DEVELOPMENT_TEAM` at build time. See `docs/build-notes/L-080-T1.md` and `docs/build-notes/L-080-T3.md`.
+Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Automatic; pass `DEVELOPMENT_TEAM` at build time. See `docs/build-notes/L-080-T1.md`, `docs/build-notes/L-080-T2.md`, and `docs/build-notes/L-080-T3.md`.
 
 ## Layout
 
@@ -41,3 +41,4 @@ Open `PWROutlet.xcodeproj`. Bundle ID: `app.pizzapal.pwroutlet`. Signing is Auto
 - `Tests/PWROutletUITests` — Simulator UI test that taps a number-pad field, Done, and a tab
 - `docs/build-notes/L-080-1.md` — slice 1 build note
 - `docs/build-notes/L-080-T1.md` — field-test build note
+- `docs/build-notes/L-080-T2.md` — on-demand reports build note

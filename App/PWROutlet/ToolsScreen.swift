@@ -196,7 +196,7 @@ struct ReporterSheet: View {
             .navigationTitle("Report a problem")
             .accessibilityIdentifier("reporter-sheet")
             .onAppear {
-                screenshot = captureScreen()
+                screenshot = model.pendingScreenshot ?? captureScreen()
                 model.reporterSaveMessage = ""
                 model.reporterShareURL = nil
             }
@@ -234,7 +234,7 @@ struct ReporterSheet: View {
         else { return nil }
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         let image = renderer.image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
         return image.pngData()
     }

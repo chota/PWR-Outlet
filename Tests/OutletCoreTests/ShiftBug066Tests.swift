@@ -81,11 +81,11 @@ final class ShiftBug066Tests: XCTestCase {
         let sales = PWRSalesValues(store: "9001", royalty: "$1.00", orders: "1")
         let now = ISO8601DateFormatter().date(from: "2026-12-31T08:00:00Z")!
         let readLines = FieldReceipts.statsLines(sales: sales, now: now)
-        XCTAssertEqual(readLines.last, "Store 9001 local practice, not company standard.")
+        XCTAssertFalse(readLines.joined(separator: "\n").contains("local practice"))
         XCTAssertFalse(readLines.last?.contains("2801") ?? true)
 
         let selected = FieldReceipts.statsLines(sales: sales, now: now, storeNumber: "9002")
-        XCTAssertEqual(selected.last, "Store 9002 local practice, not company standard.")
+        XCTAssertFalse(selected.joined(separator: "\n").contains("local practice"))
         XCTAssertTrue(selected.first?.contains("9002") ?? false)
     }
 

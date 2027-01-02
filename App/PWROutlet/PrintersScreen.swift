@@ -18,6 +18,12 @@ struct PrintersScreen: View {
     var body: some View {
         NavigationStack {
             Form {
+                if !model.printerMessage.isEmpty {
+                    Section {
+                        Text(model.printerMessage)
+                            .accessibilityIdentifier("printer-message")
+                    }
+                }
                 Section("Find") {
                     Button(model.findingPrinters ? "Stop looking" : "Find printers") {
                         focusedField = nil
@@ -28,8 +34,14 @@ struct PrintersScreen: View {
                         }
                     }
                     ForEach(model.discovered, id: \.host) { item in
-                        Button("Add \(item.name) (\(item.host):\(item.port))") {
-                            model.addDiscovered(item)
+                        if item.receiptCapable {
+                            Button("Add \(item.name) (\(item.host):\(item.port))") {
+                                model.addDiscovered(item)
+                            }
+                            .buttonStyle(.borderless)
+                        } else {
+                            Text("\(item.name) (\(item.host)) · \(item.probeLabel)")
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -50,6 +62,8 @@ struct PrintersScreen: View {
                         focusedField = nil
                         model.addManual(host: host, portText: port)
                     }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("printer-save")
                 }
                 Section("Tape only") {
                     Text("Prints to the Tape tab and opens no network connection.")
@@ -71,6 +85,11 @@ struct PrintersScreen: View {
                 Section("Saved printers") {
                     ForEach(model.printers) { printer in
                         PrinterRow(printer: printer, model: model, focusedField: $focusedField)
+                            .swipeActions {
+                                Button("Delete", role: .destructive) {
+                                    model.deletePrinter(id: printer.id)
+                                }
+                            }
                     }
                 }
                 Section("Print stats") {
@@ -84,11 +103,6 @@ struct PrintersScreen: View {
                         model.printStats()
                     }
                     .disabled(!model.canPrintStats)
-                }
-                if !model.printerMessage.isEmpty {
-                    Section {
-                        Text(model.printerMessage)
-                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -174,12 +188,19 @@ private struct PrinterRow: View {
                     printer.widthDots = width
                     model.updatePrinter(printer)
                 }
-            Text("\(current.host):\(current.port) · \(current.model) · \(current.widthDots) dots")
+            Text(verbatim: "\(current.host):\(String(current.port)) · \(current.model) · \(current.widthDots) dots")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Button("Edit") {
+                focusedField.wrappedValue = .label(printer.id)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("printer-edit")
             Button("Test print") {
                 model.testPrint(current)
             }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("printer-test-print")
         }
         .onAppear { syncFromList() }
         .onChange(of: model.printers) { _, _ in

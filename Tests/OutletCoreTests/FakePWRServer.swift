@@ -17,10 +17,22 @@ final class FakePWRServer: @unchecked Sendable {
     var signInSucceeds = true
     var conflictOnRead = false
     var loggedOutOnce = false
+    var loginLandingOnce = false
+    var loginLandingAlways = false
+    private var loginLandingServed = false
     var storeListJSON = #"{"d":"{\"Data\":[{\"UNIQUEID\":\"sr_2801\"},{\"UNIQUEID\":\"sr_2727\"}]}"}"#
     var gridStoreOnly: String?
+    var keysStoreOnly: String?
+    var keysDelayMilliseconds: Int = 0
+    var keysSummaryHTML: ((String) -> String)?
+    var loadAndGoHTML: ((String) -> String)?
     var reportDelay: TimeInterval = 0
     var reportReturnsLoggedOut = false
+    var keysReportJSONStatus500 = false
+    var rackStatus500 = false
+    var rackMissingKey = false
+    var keysPageStatus500 = false
+    var keysGridStatus500 = false
     var loginDelay: TimeInterval = 0
     var loginHTML: String?
     var shellHTML: String?
@@ -33,6 +45,35 @@ final class FakePWRServer: @unchecked Sendable {
     private(set) var requests: [Recorded] = []
     private var loggedOutServed = false
     private(set) var port: UInt16 = 0
+    var holdSalesRead = false
+    private let salesGate = NSCondition()
+    private var salesReadSeen = false
+    private var salesReadReleased = false
+
+    static let salesReadURL = "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"
+
+    func isSalesRead(_ request: Recorded) -> Bool {
+        request.method == "GET"
+            && request.url == Self.salesReadURL
+            && request.headers["x-requested-with"] == "XMLHttpRequest"
+    }
+
+    func waitForSalesRead(timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        salesGate.lock()
+        defer { salesGate.unlock() }
+        while !salesReadSeen {
+            if !salesGate.wait(until: deadline) { return salesReadSeen }
+        }
+        return true
+    }
+
+    func releaseSalesRead() {
+        salesGate.lock()
+        salesReadReleased = true
+        salesGate.broadcast()
+        salesGate.unlock()
+    }
 
     var baseURL: URL {
         URL(string: "http://127.0.0.1:\(port)")!
@@ -106,9 +147,16 @@ final class FakePWRServer: @unchecked Sendable {
         let target = requestLine.dropFirst().first.map(String.init) ?? "/"
         let path = target.split(separator: "?").first.map(String.init) ?? target
         let headers = headerMap(header)
+        let recorded = Recorded(method: method, path: path, url: target, body: body, headers: headers)
         lock.lock()
-        requests.append(Recorded(method: method, path: path, url: target, body: body, headers: headers))
+        requests.append(recorded)
         lock.unlock()
+        if isSalesRead(recorded) {
+            salesGate.lock()
+            salesReadSeen = true
+            salesGate.broadcast()
+            salesGate.unlock()
+        }
         let response = route(method: method, path: path, target: target, body: body, headers: headers)
         _ = response.withUnsafeBytes { raw in
             send(client, raw.baseAddress, response.count, 0)
@@ -137,6 +185,31 @@ final class FakePWRServer: @unchecked Sendable {
             if let shellHTML {
                 return html(shellHTML)
             }
+            if headers["x-requested-with"] == "XMLHttpRequest",
+               loginLandingAlways || (loginLandingOnce && !loginLandingServed) {
+                loginLandingServed = true
+                return redirect("/PWR/Login.aspx")
+            }
+            if target.contains("RPT=4") || target.contains("RPT=710") {
+                if keysPageStatus500 {
+                    return text("error", type: "text/plain", status: "500 Internal Server Error")
+                }
+                return html(FakePWRPages.shell)
+            }
+            if headers["x-requested-with"] == "XMLHttpRequest" {
+                if holdSalesRead {
+                    salesGate.lock()
+                    while !salesReadReleased {
+                        salesGate.wait()
+                    }
+                    salesGate.unlock()
+                }
+                if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }
+                if loggedOutOnce && !loggedOutServed {
+                    loggedOutServed = true
+                    return html(FakePWRPages.loggedOut)
+                }
+            }
             return html(FakePWRPages.salesGrid)
         }
         if method == "GET", path.hasSuffix("/GetPwrSpaPopupSelectionDataJSON") {
@@ -146,6 +219,20 @@ final class FakePWRServer: @unchecked Sendable {
             return text(storeListJSON, type: "application/json")
         }
         if method == "GET", path.hasSuffix("/GetReportJSON") {
+            if !xhrAllowed(headers) {
+                return text("forbidden", type: "text/plain", status: "403 Forbidden")
+            }
+            if keysReportJSONStatus500, target.contains("rptID=4") || target.contains("rptID=710") {
+                return text("error", type: "text/plain", status: "500 Internal Server Error")
+            }
+            if target.contains("rptID=268") {
+                if rackStatus500 {
+                    return text("error", type: "text/plain", status: "500 Internal Server Error")
+                }
+                let name = rackMissingKey ? "current-orders-268-missing-rack.fixture.json" : "current-orders-active.fixture.json"
+                let fixture = (try? String(contentsOf: FixtureSupport.fixtureURL(name), encoding: .utf8)) ?? ""
+                return text(fixture, type: "application/json")
+            }
             if reportDelay > 0 { Thread.sleep(forTimeInterval: reportDelay) }
             if reportReturnsLoggedOut { return html(FakePWRPages.loggedOut) }
             if conflictOnRead { return html(FakePWRPages.conflict) }
@@ -160,6 +247,35 @@ final class FakePWRServer: @unchecked Sendable {
                 return text("forbidden", type: "text/plain", status: "403 Forbidden")
             }
             if conflictOnRead { return html(FakePWRPages.conflict) }
+            if body.contains("122") {
+                let fixture = (try? String(contentsOf: FixtureSupport.fixtureURL("ccc-case-list-detail-empty.fixture.txt"), encoding: .utf8)) ?? ""
+                return text(fixture, type: "text/plain")
+            }
+            if body.contains("926") {
+                let fixture = (try? String(contentsOf: FixtureSupport.fixtureURL("real-time-labor-926-callback.fixture.txt"), encoding: .utf8)) ?? ""
+                return text(fixture, type: "text/plain")
+            }
+            if target.contains("RPT=4") || target.contains("RPT=710") {
+                if keysGridStatus500 {
+                    return text("error", type: "text/plain", status: "500 Internal Server Error")
+                }
+                if keysDelayMilliseconds > 0 {
+                    Thread.sleep(forTimeInterval: Double(keysDelayMilliseconds) / 1000.0)
+                }
+                if target.contains("RPT=710") {
+                    let html = loadAndGoHTML?(target + "\n" + body) ?? FakePWRPages.loadAndGo(store: keysStoreOnly ?? "2801")
+                    return text(html, type: "text/plain")
+                }
+                var html = keysSummaryHTML?(target + "\n" + body) ?? FakePWRPages.keysSummary(store: keysStoreOnly ?? "2801")
+                if !html.contains("report-date-range"), !html.contains("data-unverified-day"),
+                   let range = KeysFixturePages.callbackRange(from: target + "\n" + body) {
+                    html = "<div id=\"report-date-range\">\(range)</div>" + html
+                }
+                return text(html, type: "text/plain")
+            }
+            if keysGridStatus500 {
+                return text("error", type: "text/plain", status: "500 Internal Server Error")
+            }
             if let only = gridStoreOnly {
                 return text(FakePWRPages.salesGrid(onlyStore: only), type: "text/plain")
             }

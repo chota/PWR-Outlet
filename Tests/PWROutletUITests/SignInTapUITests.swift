@@ -48,35 +48,13 @@ final class SignInTapUITests: XCTestCase {
     }
 
     private func openStore(_ app: XCUIApplication) {
-        openTab(app, label: "Store", identifier: "tab-store")
+        TabOpenUITestHelper.open(app, label: "Store", identifier: "tab-store")
         XCTAssertTrue(app.buttons["pwr-sign-in"].waitForExistence(timeout: 5))
     }
 
     private func openSettings(_ app: XCUIApplication) {
-        openTab(app, label: "Settings", identifier: "tab-settings")
+        TabOpenUITestHelper.open(app, label: "Settings", identifier: "tab-settings")
         XCTAssertTrue(app.buttons["settings-pwr-sign-in"].waitForExistence(timeout: 5))
-    }
-
-    private func openTab(_ app: XCUIApplication, label: String, identifier: String) {
-        if tapIfPresent(app.tabBars.buttons[label]) { return }
-        if tapIfPresent(app.tabBars.buttons[identifier]) { return }
-
-        let more = app.tabBars.buttons["More"]
-        XCTAssertTrue(more.waitForExistence(timeout: 5), "More should appear when \(label) is not on the tab bar")
-        more.tap()
-
-        if tapIfPresent(app.tables.cells[label]) { return }
-        if tapIfPresent(app.tables.cells[identifier]) { return }
-        if tapIfPresent(app.tables.staticTexts[label]) { return }
-        if tapIfPresent(app.buttons[label]) { return }
-        if tapIfPresent(app.buttons[identifier]) { return }
-        XCTFail("\(label) should be on the tab bar or in the More list")
-    }
-
-    private func tapIfPresent(_ element: XCUIElement) -> Bool {
-        guard element.waitForExistence(timeout: 2) else { return false }
-        element.tap()
-        return true
     }
 
     private func focusUsername(_ app: XCUIApplication, identifier: String) {

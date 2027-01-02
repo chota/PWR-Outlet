@@ -70,7 +70,7 @@ public enum P1Callout {
         lines.append(contentsOf: laborTail)
 
         if input.rushDe?.readable == false {
-            unreadable.append("rush DE")
+            unreadable.append("drivers needed")
         }
 
         if !unreadable.isEmpty {
@@ -111,7 +111,7 @@ public enum P1Callout {
         return P1Result(kind: .receipt, lines: lines)
     }
 
-    /// Receipt lines plus the printed time and the local-practice footer.
+    /// Receipt lines plus the printed time.
     public static func receiptLines(_ input: P1Input) -> [String] {
         let result = render(input)
         guard result.kind == .receipt, let now = P1Parse.parseNow(input.nowIso) else {
@@ -119,7 +119,6 @@ public enum P1Callout {
         }
         var lines = result.lines
         lines.append("Printed \(Formats.clock(now, calendar: P1Parse.calendar)) CT")
-        lines.append("Store \(input.settings.store) local practice, not company standard.")
         return lines
     }
 }
@@ -208,8 +207,13 @@ private extension P1Callout {
             head.append(line)
         } else {
             switch P1Parse.parseCount(sales?.futureCount) {
-            case .number:
-                head.append("📅 0 future orders worth noting")
+            case .number(let value):
+                let count = Int(value.rounded())
+                if count == 1 {
+                    head.append("📅 1 future order")
+                } else {
+                    head.append("📅 \(count) future orders")
+                }
             case .dash, .unreadable:
                 unreadable.append("future orders")
             }
@@ -318,27 +322,24 @@ private extension P1Callout {
 
         values.readable = true
 
-        if !values.minimal, let clocked = values.clocked {
-            head.append("👥 \(clocked) clocked in")
+        if !values.minimal, let clocked = values.clocked, let de = values.de, let inside = values.inside {
+            head.append("👥 \(clocked) clocked in (\(de) DE, \(inside) inside)")
         }
         if !values.minimal, let laborPct = values.laborPct {
             tail.append("🧮 labor \(Formats.pct(laborPct))")
         }
         if !values.minimal, let variance = values.variancePct {
-            tail.append("⚖️ variance cost \(Formats.pct(variance))")
+            if let dollars = labor?.varianceCost, case .number(let amount) = P1Parse.parseNumber(dollars) {
+                tail.append("⚖️ variance cost \(Formats.pct(variance)) \(Formats.money(amount))")
+            } else {
+                tail.append("⚖️ variance cost \(Formats.pct(variance))")
+            }
         }
-        if !values.minimal,
-           let current = values.currentHours,
-           let ideal = values.idealHours,
-           let laborPct = values.laborPct,
-           let variance = values.variancePct,
-           laborPct > 29.0 || variance > 0.9 {
+        if !values.minimal, let current = values.currentHours, let ideal = values.idealHours {
             let delta = Formats.round1(current - ideal)
             tail.append("🕒 hours \(Formats.oneDecimal(current)) current / \(Formats.oneDecimal(ideal)) ideal \(Formats.hoursDelta(delta))")
         } else if !values.minimal && (values.currentHours == nil || values.idealHours == nil) {
-            if values.laborPct.map({ $0 > 29.0 }) == true || values.variancePct.map({ $0 > 0.9 }) == true {
-                unreadable.append("hours")
-            }
+            unreadable.append("hours")
         }
 
         return values
@@ -461,32 +462,10 @@ private extension P1Callout {
         if block.readable == false {
             return "CCCs: couldn't check"
         }
-        let open = block.rows.filter { row in
-            let status = (row.currentStatus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            return status == "O" || status == "CLOSE PENDING"
+        if block.rows.isEmpty {
+            return "CCCs: none open"
         }
-        if open.isEmpty {
-            return "🛎️ Open CCCs: none"
-        }
-        var counts: [String: Int] = [:]
-        var oldest = 0
-        for row in open {
-            let category = (row.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !category.isEmpty {
-                counts[category, default: 0] += 1
-            }
-            if case .number(let age) = P1Parse.parseNumber(row.caseAgeDays) {
-                oldest = max(oldest, Int(age.rounded()))
-            }
-        }
-        let parts = counts.keys.sorted { lhs, rhs in
-            let lc = counts[lhs] ?? 0
-            let rc = counts[rhs] ?? 0
-            if lc != rc { return lc > rc }
-            return lhs < rhs
-        }.map { "\($0) \(counts[$0] ?? 0)" }
-        let detail = parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
-        return "🛎️ Open CCCs: \(open.count) not closed\(detail); oldest \(oldest) days"
+        return "CCCs: \(block.rows.count) open"
     }
 
     static func stuckLines(input: P1Input, now: Date) -> [String] {
@@ -532,12 +511,8 @@ private extension P1Callout {
     static func rushLine(_ input: P1Input) -> String? {
         if (input.settings.rushDeLine ?? "on") == "off" { return nil }
         guard let rush = input.rushDe, rush.readable != false, let count = rush.rackWaiting else { return nil }
-        let threshold = input.settings.rushDeRackThreshold ?? 2
-        guard count >= threshold else { return nil }
-        if count == 1 {
-            return "🚗 1 delivery order is on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."
-        }
-        return "🚗 \(count) delivery orders are on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."
+        guard count >= 2 else { return nil }
+        return "Drivers needed: 2+ deliveries on the rack"
     }
 
     static func districtSalesReadable(_ input: P1Input) -> Bool {

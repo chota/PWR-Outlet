@@ -1,0 +1,130 @@
+{
+ "synthetic": true,
+ "image": {
+  "width": 576,
+  "height": 1358,
+  "format": "PNG or JPEG",
+  "pixels": "pure 1-bit: every pixel is #000000 or #FFFFFF",
+  "dpi": 203
+ },
+ "text": {
+  "title": "Club Time Report",
+  "subtitle": "Store 2801 · PWR Keys Summary",
+  "sections": [
+   "LAST WEEK",
+   "THIS WEEK"
+  ],
+  "footer": [
+   "Black cells missed the target.",
+   "White cells met it.",
+   "Dash = day not in yet.",
+   "? = day in, value unreadable.",
+   "Latest PWR day: Fri 1/8."
+  ]
+ },
+ "cells": {
+  "note": "B = black cell, white text (miss); W = white cell, black text (met); – = not in yet; ? = day exists but that metric unreadable",
+  "last_week": {
+   "Mon 12/28": [
+    "W 20.0%",
+    "W 7.5",
+    "W 3.0",
+    "W 10.5",
+    "W 62.0%"
+   ],
+   "Tue 12/29": [
+    "B 25.0%",
+    "B 8.0",
+    "B 6.0",
+    "B 14.0",
+    "B 60.0%"
+   ],
+   "Wed 12/30": [
+    "B 30.2%",
+    "B 9.1",
+    "W 4.4",
+    "W 13.5",
+    "B 55.0%"
+   ],
+   "Thu 12/31": [
+    "W 18.0%",
+    "W 6.0",
+    "W 2.0",
+    "W 8.0",
+    "W 70.0%"
+   ],
+   "Fri 1/1": [
+    "B 40.0%",
+    "B 15.0",
+    "W 5.9",
+    "B 20.9",
+    "B 45.5%"
+   ],
+   "Sat 1/2": [
+    "W 10.0%",
+    "W 5.0",
+    "W 1.5",
+    "W 6.5",
+    "W 80.0%"
+   ],
+   "Sun 1/3": [
+    "W 24.9%",
+    "W 7.9",
+    "B 6.1",
+    "B 14.0",
+    "W 60.1%"
+   ]
+  },
+  "this_week": {
+   "Mon 1/4": [
+    "W 21.0%",
+    "W 7.0",
+    "W 3.3",
+    "W 10.3",
+    "W 66.0%"
+   ],
+   "Tue 1/5": [
+    "B 26.0%",
+    "B 8.5",
+    "W 2.2",
+    "W 10.7",
+    "B 59.9%"
+   ],
+   "Wed 1/6": [
+    "W 19.5%",
+    "W 6.6",
+    "B 6.0",
+    "W 12.6",
+    "W 61.0%"
+   ],
+   "Thu 1/7": [
+    "B 33.3%",
+    "B 10.0",
+    "W 4.0",
+    "B 14.0",
+    "B 50.0%"
+   ],
+   "Fri 1/8": [
+    "W 22.2%",
+    "W 7.7",
+    "? ?",
+    "W 10.8",
+    "W 64.4%"
+   ],
+   "Sat 1/9": [
+    "–",
+    "–",
+    "–",
+    "–",
+    "–"
+   ],
+   "Sun 1/10": [
+    "–",
+    "–",
+    "–",
+    "–",
+    "–"
+   ]
+  }
+ }
+}

@@ -122,6 +122,19 @@ public enum PWRPageClassifier {
 }
 
 public enum PWRFormParser {
+    public static func fieldValue(named name: String, in html: String) -> String? {
+        let pattern = #"<input\b([^>]*)>"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+        let range = NSRange(html.startIndex..<html.endIndex, in: html)
+        for match in regex.matches(in: html, options: [], range: range) {
+            guard let attrRange = Range(match.range(at: 1), in: html) else { continue }
+            let attrs = String(html[attrRange])
+            guard attribute("name", in: attrs) == name else { continue }
+            return attribute("value", in: attrs) ?? ""
+        }
+        return nil
+    }
+
     public static func hiddenFields(in html: String) -> [(String, String)] {
         let pattern = #"<input\b([^>]*)>"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
@@ -146,6 +159,14 @@ public enum PWRFormParser {
         fields.append((button.name, button.value))
         let encoded = fields.map { name, value in
             "\(escape(name))=\(escape(value))"
+        }.joined(separator: "&")
+        return Data(encoded.utf8)
+    }
+
+    /// `application/x-www-form-urlencoded`: percent-encode every name and value.
+    public static func formBody(_ fields: [(String, String)]) -> Data {
+        let encoded = fields.map { name, value in
+            "\(formEscape(name))=\(formEscape(value))"
         }.joined(separator: "&")
         return Data(encoded.utf8)
     }
@@ -269,6 +290,12 @@ public enum PWRFormParser {
     private static func escape(_ value: String) -> String {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    private static func formEscape(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 }
@@ -436,14 +463,10 @@ public enum PWRSalesGrid {
         allowedStores: [String],
         overrides: SelectorOverrideStore = SelectorOverrideStore()
     ) -> String? {
-        let headers = headerCells(html, overrides: overrides)
-        let storeIndex = headers.firstIndex(of: "Store") ?? 0
-        let allowed = Set(allowedStores)
-        for row in dataRows(html, overrides: overrides) where storeIndex < row.count {
-            let store = row[storeIndex]
-            if allowed.isEmpty || allowed.contains(store) {
-                return store
-            }
+        let decoded = KeysReportParse.decodedReply(html).html
+        if let shown = KeysReportParse.shownStore(from: decoded) {
+            if allowedStores.isEmpty || allowedStores.contains(shown) { return shown }
+            return shown
         }
         return nil
     }
@@ -454,28 +477,28 @@ public enum PWRSalesGrid {
         allowedStores: [String],
         overrides: SelectorOverrideStore = SelectorOverrideStore()
     ) -> PWRSalesValues? {
-        let headers = headerCells(html, overrides: overrides)
-        let rows = dataRows(html, overrides: overrides)
+        let headerClass = classToken(overrides.selector(for: AppendixNCatalog.readerControls.first(where: { $0.id == "headers" })!)) ?? "dxgvHeader"
+        let rowClass = classToken(overrides.selector(for: AppendixNCatalog.readerControls.first(where: { $0.id == "rows" })!)) ?? "dxgvDataRow"
+        let cellClass = classToken(overrides.selector(for: AppendixNCatalog.readerControls.first(where: { $0.id == "grid" })!)) ?? "dxgv"
+        let grid = DXGridParser.parse(html, headerClass: headerClass, rowClass: rowClass == "sales-row" ? "sales-row" : rowClass, cellClass: cellClass)
+        let headers = grid.headers
+        let rows = grid.rows
         guard !headers.isEmpty else { return nil }
         let storeIndex = headers.firstIndex(of: "Store") ?? 0
-        let allowed = Set(allowedStores)
-        let matching = rows.first { row in
-            guard storeIndex < row.count else { return false }
-            let store = row[storeIndex]
-            if !allowed.isEmpty && !allowed.contains(store) { return false }
-            return store == expectedStore
+        let matchingIndex = rows.indices.first { index in
+            let htmlRow = index < grid.rowHTML.count ? grid.rowHTML[index] : rows[index].joined(separator: " ")
+            return KeysReportParse.rowMatchesStore(cells: rows[index], html: htmlRow, headers: headers, store: expectedStore)
         }
-        guard let row = matching else { return nil }
+        guard let matchingIndex else { return nil }
+        let row = rows[matchingIndex]
         func cell(_ names: [String]) -> String? {
-            for name in names {
-                if let index = headers.firstIndex(of: name), index < row.count {
-                    return row[index]
-                }
-            }
-            return nil
+            guard let value = DXGridParser.cell(in: row, headers: headers, names: names) else { return nil }
+            return value.isEmpty ? nil : value
         }
+        let storeCell = storeIndex < row.count ? row[storeIndex] : expectedStore
+        let store = KeysReportParse.storeCellMatches(storeCell, store: expectedStore) ? expectedStore : (KeysReportParse.shownStore(from: html) ?? expectedStore)
         return PWRSalesValues(
-            store: row[storeIndex],
+            store: store,
             royalty: cell(["Today's Royalty Sales"]),
             orders: cell(["Today's Ord Ct", "Today's Ord Cnt"]),
             futureCount: cell(["Today's Future Timed Order Ct"]),
@@ -537,6 +560,13 @@ public enum PWRSalesGrid {
 public struct PWRRecordedRequest: Equatable, Sendable {
     public var method: String
     public var url: String
+    public var xhr: Bool
+
+    public init(method: String, url: String, xhr: Bool = false) {
+        self.method = method
+        self.url = url
+        self.xhr = xhr
+    }
 }
 
 public actor PWRNativeSession {
@@ -546,21 +576,21 @@ public actor PWRNativeSession {
     public private(set) var latchStatus: PWRSessionStatus?
     public private(set) var accessibleStores: [String] = []
     public private(set) var lastSales: PWRSalesValues?
-    public private(set) var lastPageHTML = ""
-    public private(set) var lastPagePath = ""
-    public private(set) var requests: [PWRRecordedRequest] = []
-    public private(set) var logLines: [String] = []
+    public internal(set) var lastPageHTML = ""
+    public internal(set) var lastPagePath = ""
+    public internal(set) var requests: [PWRRecordedRequest] = []
+    public internal(set) var logLines: [String] = []
     public private(set) var idleReloginCount = 0
     public private(set) var overrides = SelectorOverrideStore()
 
-    private let baseURL: URL
-    private var session: URLSession
-    private let queue: PWRActionQueue
-    private let diagnostics: DiagnosticsLog?
-    private let requestTimeout: TimeInterval
-    private var login: PWRLogin?
+    let baseURL: URL
+    var session: URLSession
+    let queue: PWRActionQueue
+    let diagnostics: DiagnosticsLog?
+    let requestTimeout: TimeInterval
+    var login: PWRLogin?
     private var hiddenFieldsHTML = ""
-    private var generation = 0
+    var generation = 0
     private var antiForgeryToken: String?
     private var lastPageURL: URL?
 
@@ -688,6 +718,170 @@ public actor PWRNativeSession {
         latchStatus = nil
     }
 
+    public func readCCCs(expectedStore: String) async -> (PWRSessionStatus, PWRCCCParse.Outcome) {
+        let started = generation
+        if latched { return (.latched, .unchecked) }
+        guard signedIn else { return (.loggedOut, .unchecked) }
+        guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else {
+            return (.storeNotVisible(expectedStore), .unchecked)
+        }
+        let first = await readCCCsOnce(expectedStore: expectedStore, generation: started)
+        if userSignedOut || generation != started { return (.loggedOut, .unchecked) }
+        if first.0 == .loggedOut {
+            let relogin = await silentReloginOnce(generation: started)
+            if userSignedOut || generation != started { return (.loggedOut, .unchecked) }
+            if relogin != .ok { return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), .unchecked) }
+            let again = await readCCCsOnce(expectedStore: expectedStore, generation: started)
+            if again.0 == .ok { idleReloginCount = 0 }
+            return again
+        }
+        if first.0 == .ok { idleReloginCount = 0 }
+        return first
+    }
+
+    private func readCCCsOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRCCCParse.Outcome) {
+        do {
+            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2"
+            let page = try await get(path: pagePath, xhr: true)
+            rememberPage(page)
+            if sessionExpired(page) { return (.loggedOut, .unchecked) }
+            let state = KeysGridCallback.pageState(from: page.body)
+            let today = Date()
+            let args = KeysGridCallback.cccArgs(store: expectedStore, begin: today, end: today)
+            let callback = KeysGridCallback.callbackParam(args: args)
+            let body = PWRFormParser.formBody(KeysGridCallback.cccFormFields(state: state, callbackParam: callback))
+            let grid = try await post(path: pagePath, body: body, contentType: "application/x-www-form-urlencoded; charset=utf-8", xhr: true)
+            if sessionExpired(grid) { return (.loggedOut, .unchecked) }
+            let outcome = PWRCCCParse.parse(grid.body, store: expectedStore)
+            if case .open(let count) = outcome {
+                diagnostics?.write(category: "pwr", "ccc-rows unproven count \(count)")
+            }
+            if outcome == .unchecked { return (.unreadable("CCCs: couldn't check"), .unchecked) }
+            return (.ok, outcome)
+        } catch {
+            return (.unreadable("CCCs: couldn't check"), .unchecked)
+        }
+    }
+
+    public func readDriversNeeded(expectedStore: String) async -> (PWRSessionStatus, Int?) {
+        let started = generation
+        if latched { return (.latched, nil) }
+        guard signedIn else { return (.loggedOut, nil) }
+        let first = await readDriversOnce(expectedStore: expectedStore, generation: started)
+        if userSignedOut || generation != started { return (.loggedOut, nil) }
+        if first.0 == .loggedOut {
+            let relogin = await silentReloginOnce(generation: started)
+            if userSignedOut || generation != started { return (.loggedOut, nil) }
+            if relogin != .ok { return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), nil) }
+            let again = await readDriversOnce(expectedStore: expectedStore, generation: started)
+            if again.0 == .ok { idleReloginCount = 0 }
+            return again
+        }
+        if first.0 == .ok { idleReloginCount = 0 }
+        return first
+    }
+
+    private func readDriversOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, Int?) {
+        do {
+            let pagePath = PWRReportJSONRequest.keysRefererPath
+            let page = try await get(path: pagePath, xhr: true)
+            rememberPage(page)
+            if sessionExpired(page) { return (.loggedOut, nil) }
+            guard let token = PWRAntiForgery.token(in: page.body) else {
+                diagnostics?.write(category: "pwr", "GetReportJSON 268 page token missing")
+                return (.unreadable("PWR page token was missing"), nil)
+            }
+            antiForgeryToken = token
+            let path = PWRReportJSONRequest.currentOrdersPath(store: expectedStore, day: Date())
+            let referer = Self.makeURL(path: pagePath, baseURL: baseURL)
+            diagnostics?.write(category: "pwr", "GetReportJSON 268 shape matches capture, unproven live")
+            let response = try await get(path: path, xhr: true, token: token, referer: referer)
+            if sessionExpired(response) { return (.loggedOut, nil) }
+            if response.status != 200 { return (.unreadable("drivers needed"), nil) }
+            guard let total = PWRRackParse.rackTotal(from: response.data) else {
+                return (.unreadable("drivers needed"), nil)
+            }
+            return (.ok, total)
+        } catch {
+            return (.unreadable("drivers needed"), nil)
+        }
+    }
+
+    public func readLabor(expectedStore: String) async -> (PWRSessionStatus, PWRLaborValues?) {
+        let started = generation
+        if latched { return (.latched, nil) }
+        guard signedIn else { return (.loggedOut, nil) }
+        guard !accessibleStores.isEmpty else { return (.storeListUnavailable, nil) }
+        guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else {
+            return (.storeNotVisible(expectedStore), nil)
+        }
+        let first = await readLaborOnce(expectedStore: expectedStore, generation: started)
+        if userSignedOut || generation != started { return (.loggedOut, nil) }
+        if first.0 == .loggedOut {
+            let relogin = await silentReloginOnce(generation: started)
+            if userSignedOut || generation != started { return (.loggedOut, nil) }
+            if relogin != .ok {
+                return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), nil)
+            }
+            let again = await readLaborOnce(expectedStore: expectedStore, generation: started)
+            if again.0 == .ok { idleReloginCount = 0 }
+            if again.0 == .loggedOut {
+                return (.unreadable("Signed out of PWR. PWR logged this session out."), nil)
+            }
+            return again
+        }
+        if first.0 == .ok { idleReloginCount = 0 }
+        return first
+    }
+
+    private func readLaborOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRLaborValues?) {
+        do {
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
+            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2"
+            let page = try await get(path: pagePath, xhr: true)
+            rememberPage(page)
+            if sessionExpired(page) {
+                diagnostics?.write(category: "pwr", "Labor page landed on the login page")
+                return (.loggedOut, nil)
+            }
+            if page.status != 200 {
+                return (.unreadable("PWR error \(page.status) on Labor"), nil)
+            }
+            let state = KeysGridCallback.pageState(from: page.body)
+            let today = Date()
+            let args = KeysGridCallback.args(report: 926, store: expectedStore, option: "RealTime", begin: today, end: today)
+            let callback = KeysGridCallback.laborCallbackParam(store: expectedStore, args: args)
+            let body = PWRFormParser.formBody(KeysGridCallback.formFields(state: state, callbackParam: callback))
+            diagnostics?.write(category: "pwr", "Labor args \(KeysGridCallback.argsShape(args)) callback proven-capture RPT=4")
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
+            let grid = try await post(
+                path: pagePath,
+                body: body,
+                contentType: "application/x-www-form-urlencoded; charset=utf-8",
+                xhr: true
+            )
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
+            if sessionExpired(grid) { return (.loggedOut, nil) }
+            if grid.status != 200 {
+                return (.unreadable("PWR error \(grid.status) on Labor"), nil)
+            }
+            let laborGrid = DXGridParser.parse(grid.body)
+            if laborGrid.rawRows.count > 0, laborGrid.rows.isEmpty {
+                return (.unreadable("PWR grid headers could not be aligned"), nil)
+            }
+            guard let values = PWRLaborParse.values(from: grid.body, expectedStore: expectedStore) else {
+                return (.unreadable("PWR returned no store row for Labor"), nil)
+            }
+            return (.ok, values)
+        } catch let error as PWRSessionStatus {
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
+            return (error, nil)
+        } catch {
+            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
+            return (.unreadable("PWR couldn't be read."), nil)
+        }
+    }
+
     public func readSales(expectedStore: String) async -> (PWRSessionStatus, PWRSalesValues?) {
         let started = generation
         if latched { return (.latched, nil) }
@@ -701,10 +895,15 @@ public actor PWRNativeSession {
         if first.0 == .loggedOut {
             if userSignedOut || generation != started { return (.loggedOut, nil) }
             let relogin = await silentReloginOnce(generation: started)
-            if relogin != .ok { return (relogin, nil) }
+            if relogin != .ok {
+                return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), nil)
+            }
             if userSignedOut || generation != started { return (.loggedOut, nil) }
             let again = await readSalesOnce(expectedStore: expectedStore, generation: started)
             if again.0 == .ok { idleReloginCount = 0 }
+            if again.0 == .loggedOut {
+                return (.unreadable("Signed out of PWR. PWR logged this session out."), nil)
+            }
             return again
         }
         if first.0 == .ok { idleReloginCount = 0 }
@@ -759,12 +958,19 @@ public actor PWRNativeSession {
 
     public func scopedRequestCount() -> Int {
         requests.filter { request in
-            request.url.contains("sr_") && !request.url.contains("sr_selectmany")
-                || request.url.contains("scopeCode=sr_")
+            guard request.xhr else { return false }
+            guard let url = URL(string: request.url) else { return false }
+            let query = url.query ?? ""
+            return url.path == "/PWR/MobileJS/MobileKeys.aspx"
+                && query == "RPT=747&RGID=1&RsgID=1"
         }.count
     }
 
-    private func silentReloginOnce(generation: Int) async -> PWRSessionStatus {
+    func noteSuccessfulReportRead() {
+        idleReloginCount = 0
+    }
+
+    func silentReloginOnce(generation: Int) async -> PWRSessionStatus {
         if userSignedOut || self.generation != generation { return .loggedOut }
         guard idleReloginCount == 0, let login else {
             return latch(.loggedOut)
@@ -796,7 +1002,7 @@ public actor PWRNativeSession {
         }
     }
 
-    private func rememberPage(_ response: HTTPText) {
+    func rememberPage(_ response: HTTPText) {
         lastPageURL = response.url
         if let token = PWRAntiForgery.token(in: response.body) {
             antiForgeryToken = token
@@ -805,39 +1011,56 @@ public actor PWRNativeSession {
 
     private func readSalesOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRSalesValues?) {
         do {
-            let scope = "sr_\(expectedStore)"
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let report = try await get(path: "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=868&dashID=41&scopeCode=\(scope)&dateOptionName=RealTime", xhr: true)
-            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let reportKind = classifyBody(report)
-            if reportKind != .ok {
-                let status = PWRPageClassifier.status(for: reportKind)
-                if reportKind == .sessionConflict || reportKind == .expiredPassword || reportKind == .changePassword {
-                    return (latch(status), nil)
-                }
-                return (status, nil)
-            }
-            _ = PWRReportJSON.logoutMinutes(report.data)
-
-            if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let page = try await get(path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1&scopeCode=\(scope)")
+            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"
+            let page = try await get(path: pagePath, xhr: true)
             rememberPage(page)
-            let fields = PWRFormParser.hiddenFields(in: page.body)
-            var bodyFields = fields
-            bodyFields.append(("scopeCode", scope))
-            bodyFields.append(("__CALLBACKPARAM", "c0:"))
-            let body = Data(bodyFields.map { "\($0.0)=\($0.1)" }.joined(separator: "&").utf8)
+            if sessionExpired(page) {
+                diagnostics?.write(category: "pwr", "Sales page landed on the login page")
+                return (.loggedOut, nil)
+            }
+            diagnostics?.write(category: "pwr", "Sales page status \(page.status) GET proven")
+            if page.status != 200 {
+                return (.unreadable("PWR error \(page.status) on Sales"), nil)
+            }
+            let pageKind = PWRPageClassifier.classify(page.body, url: page.url)
+            if pageKind != .ok {
+                return (reportStatus(for: pageKind), nil)
+            }
+            let state = KeysGridCallback.pageState(from: page.body)
+            let today = Date()
+            let args = KeysGridCallback.args(
+                report: 747,
+                store: expectedStore,
+                option: "RealTime",
+                begin: today,
+                end: today
+            )
+            let callback = KeysGridCallback.callbackParam(args: args)
+            let bodyFields = KeysGridCallback.formFields(state: state, callbackParam: callback)
+            let body = PWRFormParser.formBody(bodyFields)
+            diagnostics?.write(
+                category: "pwr",
+                "Sales args \(KeysGridCallback.argsShape(args)) fields \(bodyFields.map(\.0).joined(separator: ",")) POST-order proven-from-Keys Sales-callback unproven RealTime unproven"
+            )
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             let grid = try await post(
-                path: "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1",
+                path: pagePath,
                 body: body,
-                contentType: "application/x-www-form-urlencoded",
+                contentType: "application/x-www-form-urlencoded; charset=UTF-8",
                 xhr: true
             )
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
-            let gridKind = PWRPageClassifier.classify(grid.body)
+            diagnostics?.write(category: "pwr", "Sales grid status \(grid.status) bytes \(grid.body.utf8.count)")
+            if grid.status != 200 {
+                return (.unreadable("PWR error \(grid.status) on Sales"), nil)
+            }
+            if sessionExpired(grid) {
+                return (.loggedOut, nil)
+            }
+            let gridKind = PWRPageClassifier.classify(grid.body, url: grid.url)
             if gridKind != .ok {
-                return (PWRPageClassifier.status(for: gridKind), nil)
+                return (reportStatus(for: gridKind), nil)
             }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
@@ -854,7 +1077,11 @@ public actor PWRNativeSession {
             if let shown = PWRSalesGrid.firstAllowedStore(from: grid.body, allowedStores: accessibleStores, overrides: overrides) {
                 return (.ok, PWRSalesValues(store: shown))
             }
-            return (.unreadable("Sales values missing"), nil)
+            let salesGrid = DXGridParser.parse(grid.body)
+            if salesGrid.rawRows.count > 0, salesGrid.rows.isEmpty {
+                return (.unreadable("PWR grid headers could not be aligned"), nil)
+            }
+            return (.unreadable("PWR returned no store row for Sales"), nil)
         } catch let error as PWRSessionStatus {
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             return (error, nil)
@@ -862,6 +1089,17 @@ public actor PWRNativeSession {
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             return (.unreadable("PWR couldn't be read."), nil)
         }
+    }
+
+    private func sessionExpired(_ response: HTTPText) -> Bool {
+        if response.url.path.lowercased().hasSuffix("/login.aspx") { return true }
+        let kind = PWRPageClassifier.classify(response.body, url: response.url)
+        return kind == .signIn || kind == .loggedOut
+    }
+
+    private func reportStatus(for kind: PWRPageKind) -> PWRSessionStatus {
+        if kind == .signIn || kind == .loggedOut { return .loggedOut }
+        return PWRPageClassifier.status(for: kind)
     }
 
     private func classifyBody(_ response: HTTPText) -> PWRPageKind {
@@ -893,24 +1131,40 @@ public actor PWRNativeSession {
         return status
     }
 
-    private struct HTTPText {
+    struct HTTPText {
         var data: Data
         var body: String
         var status: Int
         var url: URL
     }
 
-    private func get(path: String, xhr: Bool = false) async throws -> HTTPText {
-        let response = try await send(method: "GET", path: path, body: nil, contentType: xhr ? PWRAntiForgery.jsonContentType : nil, xhr: xhr)
+    func get(path: String, xhr: Bool = false, token: String? = nil, referer: URL? = nil) async throws -> HTTPText {
+        let response = try await send(
+            method: "GET",
+            path: path,
+            body: nil,
+            contentType: xhr ? PWRAntiForgery.jsonContentType : nil,
+            xhr: xhr,
+            token: token,
+            referer: referer
+        )
         if !xhr { rememberPage(response) }
         return response
     }
 
-    private func post(path: String, body: Data, contentType: String, xhr: Bool = false) async throws -> HTTPText {
+    func post(path: String, body: Data, contentType: String, xhr: Bool = false) async throws -> HTTPText {
         try await send(method: "POST", path: path, body: body, contentType: contentType, xhr: xhr)
     }
 
-    private func send(method: String, path: String, body: Data?, contentType: String?, xhr: Bool = false) async throws -> HTTPText {
+    private func send(
+        method: String,
+        path: String,
+        body: Data?,
+        contentType: String?,
+        xhr: Bool = false,
+        token: String? = nil,
+        referer: URL? = nil
+    ) async throws -> HTTPText {
         if userSignedOut { throw PWRSessionStatus.loggedOut }
         let started = generation
         return try await queue.perform {
@@ -919,7 +1173,16 @@ public actor PWRNativeSession {
             if signedOut || started != current {
                 throw PWRSessionStatus.loggedOut
             }
-            return try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true, xhr: xhr)
+            return try await self.rawRequest(
+                method: method,
+                path: path,
+                body: body,
+                contentType: contentType,
+                record: true,
+                xhr: xhr,
+                token: token,
+                referer: referer
+            )
         }
     }
 
@@ -957,7 +1220,7 @@ public actor PWRNativeSession {
             }
         }
         if record {
-            requests.append(PWRRecordedRequest(method: method, url: url.absoluteString))
+            requests.append(PWRRecordedRequest(method: method, url: url.absoluteString, xhr: xhr))
             var secrets = [login?.username, login?.password].compactMap { $0 }
             if let token = token ?? antiForgeryToken {
                 secrets.append(token)
