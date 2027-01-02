@@ -70,6 +70,11 @@ final class FieldToolkitTests: XCTestCase {
     }
 
     func testPortCheckAgainstLocalFakeServers() throws {
+        let started = Date()
+        defer {
+            XCTAssertLessThan(Date().timeIntervalSince(started), 5, "port check exceeded 5 s")
+        }
+
         let server = FakeTCPPrinter()
         let port = try server.start()
         defer { server.stop() }
@@ -82,14 +87,15 @@ final class FieldToolkitTests: XCTestCase {
 
         let timeout = PortCheck.probe(host: "192.0.2.1", port: 9100, timeout: 0.3)
         XCTAssertTrue(timeout.state == .timeout || timeout.state == .closed)
-        if timeout.state != .timeout {
-            // Loopback timeout: fill a listen queue that never accepts.
-            let hung = try HungListener()
-            defer { hung.stop() }
-            hung.fill()
-            let hungResult = PortCheck.probe(host: "127.0.0.1", port: Int(hung.port), timeout: 0.3)
-            XCTAssertEqual(hungResult.state, .timeout)
-        }
+
+        // The hung listener never accepts. Fill the listen queue with a deadline,
+        // then the probe must time out. This does not depend on the TEST-NET result.
+        let hung = try HungListener()
+        defer { hung.stop() }
+        hung.fill(deadline: 1)
+        let hungResult = PortCheck.probe(host: "127.0.0.1", port: Int(hung.port), timeout: 0.3)
+        XCTAssertEqual(hungResult.state, .timeout)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "port check exceeded 5 s")
     }
 
     func testRulerPatternExactlyAtWidth() throws {
@@ -380,6 +386,7 @@ private final class HungListener {
     private var serverFD: Int32 = -1
     private(set) var port: UInt16 = 0
     private var held: [Int32] = []
+    private var stopped = false
 
     init() throws {
         serverFD = socket(AF_INET, sockStream(), 0)
@@ -405,25 +412,42 @@ private final class HungListener {
         port = UInt16(bigEndian: bound.sin_port)
     }
 
-    func fill() {
-        for _ in 0..<8 {
+    /// Non-blocking connects with a hard deadline. The listener never calls accept.
+    func fill(deadline: TimeInterval) {
+        let end = Date().addingTimeInterval(deadline)
+        for _ in 0..<32 {
+            if stopped || Date() >= end { break }
             let fd = socket(AF_INET, sockStream(), 0)
+            guard fd >= 0 else { break }
+            let flags = fcntl(fd, F_GETFL, 0)
+            _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
             var addr = sockaddr_in()
             addr.sin_family = sa_family_t(AF_INET)
             addr.sin_port = in_port_t(port.bigEndian)
             addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
-            _ = withUnsafePointer(to: &addr) {
+            let connected = withUnsafePointer(to: &addr) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
             held.append(fd)
+            if connected == 0 { continue }
+            if errno != EINPROGRESS && errno != EALREADY && errno != EWOULDBLOCK { break }
+            let remainingMs = Int32(max(1, end.timeIntervalSinceNow * 1000))
+            var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            let ready = poll(&pfd, 1, min(remainingMs, 50))
+            if ready == 0 { break }
         }
     }
 
     func stop() {
+        stopped = true
         held.forEach { close($0) }
-        if serverFD >= 0 { close(serverFD) }
+        held.removeAll()
+        if serverFD >= 0 {
+            close(serverFD)
+            serverFD = -1
+        }
     }
 }
 
