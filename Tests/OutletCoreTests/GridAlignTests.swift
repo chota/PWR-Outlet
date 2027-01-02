@@ -26,38 +26,74 @@ final class GridAlignTests: XCTestCase {
             headers: ["E", "Club Time"],
             row: ["1", "2801", "10.5"]
         )
+        assertUnreadWithoutInventedStore(keys)
         XCTAssertNil(KeysReportParse.summaryRow(from: keys, expectedStore: "2801"))
-        XCTAssertNil(KeysReportParse.shownStore(from: keys))
-        XCTAssertTrue(DXGridParser.parse(keys).rawRows.count > 0)
-        XCTAssertTrue(DXGridParser.parse(keys).rows.isEmpty)
 
-        let load = grid(
+        let load = loadAndGoGrid(
             headers: ["Hour", "Actual Insiders", "Actual Del Expert"],
-            row: ["1", "6A-7A", "2801", "26.5", "22.0"]
+            footer: ["1", "Total", "2801", "26.5", "22.0"]
         )
+        assertUnreadWithoutInventedStore(load)
         XCTAssertNil(KeysReportParse.loadAndGoFooters(from: load, expectedStore: "2801"))
-        XCTAssertNotEqual(KeysReportParse.shownStore(from: load), "1")
 
         let sales = grid(
             headers: ["Today's Royalty Sales", "Today's Ord Cnt"],
             row: ["1", "2801", "$9.00", "52"]
         )
+        assertUnreadWithoutInventedStore(sales)
         XCTAssertNil(PWRSalesGrid.values(from: sales, expectedStore: "2801", allowedStores: ["2801"]))
-        XCTAssertNotEqual(KeysReportParse.shownStore(from: sales), "1")
 
-        let labor = grid(
+        let labor = laborGrid(
             headers: ["# DE", "# Inside", "Total Labor %"],
             row: ["1", "2801", "2", "3", "24.6%"]
         )
+        XCTAssertTrue(PWRLaborParse.lastParamsConfirm(labor, store: "2801"))
+        assertUnreadWithoutInventedStore(labor)
         XCTAssertNil(PWRLaborParse.values(from: labor, expectedStore: "2801"))
-        XCTAssertNotEqual(KeysReportParse.shownStore(from: labor), "1")
 
-        let valid = grid(
+        let validKeys = grid(
             headers: ["Store", "Club Time"],
             row: ["1", "2801", "10.5"]
         )
-        XCTAssertEqual(KeysReportParse.summaryRow(from: valid, expectedStore: "2801")?.clubTime, "10.5")
-        XCTAssertEqual(KeysReportParse.shownStore(from: valid), "2801")
+        XCTAssertEqual(KeysReportParse.summaryRow(from: validKeys, expectedStore: "2801")?.clubTime, "10.5")
+        XCTAssertEqual(KeysReportParse.shownStore(from: validKeys), "2801")
+
+        let validLoad = loadAndGoGrid(
+            headers: ["Hour", "Store", "Actual Insiders", "Actual Del Expert"],
+            footer: ["1", "Total", "2801", "26.5", "22.0"]
+        )
+        let footers = KeysReportParse.loadAndGoFooters(from: validLoad, expectedStore: "2801")
+        XCTAssertEqual(footers?.actualInsiders, "26.5")
+        XCTAssertEqual(footers?.actualDrivers, "22.0")
+        XCTAssertEqual(KeysReportParse.shownStore(from: validLoad), "2801")
+
+        let validSales = grid(
+            headers: ["Store", "Today's Royalty Sales", "Today's Ord Cnt"],
+            row: ["1", "2801", "$9.00", "52"]
+        )
+        let salesValues = PWRSalesGrid.values(from: validSales, expectedStore: "2801", allowedStores: ["2801"])
+        XCTAssertEqual(salesValues?.store, "2801")
+        XCTAssertEqual(salesValues?.royalty, "$9.00")
+        XCTAssertEqual(salesValues?.orders, "52")
+
+        let validLabor = laborGrid(
+            headers: ["Store", "# DE", "# Inside", "Total Labor %"],
+            row: ["1", "2801", "2", "3", "24.6%"]
+        )
+        let laborValues = PWRLaborParse.values(from: validLabor, expectedStore: "2801")
+        XCTAssertEqual(laborValues?.store, "2801")
+        XCTAssertEqual(laborValues?.de, "2")
+        XCTAssertEqual(laborValues?.inside, "3")
+        XCTAssertEqual(laborValues?.laborPct, "24.6%")
+    }
+
+    private func assertUnreadWithoutInventedStore(_ html: String) {
+        let parsed = DXGridParser.parse(html)
+        XCTAssertFalse(parsed.rawRows.isEmpty)
+        XCTAssertTrue(parsed.rows.isEmpty)
+        XCTAssertNil(KeysReportParse.shownStore(from: html))
+        XCTAssertNotEqual(KeysReportParse.shownStore(from: html), "1")
+        XCTAssertNotEqual(KeysReportParse.shownStore(from: html), "100")
     }
 
     func testLaborAndSalesCallbackDatesArePadded() {
@@ -88,5 +124,22 @@ final class GridAlignTests: XCTestCase {
         <tr class="dxgvDataRow">\(cells)</tr>
         </table>
         """
+    }
+
+    private func loadAndGoGrid(headers: [String], footer: [String]) -> String {
+        let head = headers.map { "<td class=\"dxgvHeader\">\($0)</td>" }.joined()
+        let cells = footer.map { "<td class=\"dxgv\">\($0)</td>" }.joined()
+        return """
+        <table id="ASPxGridViewMainReport">
+        <tr>\(head)</tr>
+        <tr class="dxgvDataRow"><td class="dxgv">1</td><td class="dxgv">6A-7A</td><td class="dxgv">2801</td><td class="dxgv">1.0</td><td class="dxgv">1.0</td></tr>
+        <tr class="dxgvFooter">\(cells)</tr>
+        </table>
+        """
+    }
+
+    private func laborGrid(headers: [String], row: [String]) -> String {
+        grid(headers: headers, row: row)
+            + "<script>cpDPZ_PWR_GRID_LASTPARAMS='PwrJS-926|1|sr_2801|2801|RealTime|12/30/2026:12/30/2026||||'</script>"
     }
 }

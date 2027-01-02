@@ -10,4 +10,4 @@ Rows align on the Store header and the data cell that passes the 078 store match
 
 ## Tests
 
-`testMissingHeaderWithLeadingOneDoesNotInventAStore`
+`testMissingHeaderWithLeadingOneDoesNotInventAStore` covers a missing header with a leading `1` on Keys, Load and Go, Sales, and Labor, and a valid 2801 read with a short header on each of those four.
