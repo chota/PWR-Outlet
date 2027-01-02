@@ -6,11 +6,11 @@ The stats receipt said some figures couldn't be read: future orders, clocked in,
 
 ## Fix
 
-Future orders uses the Sales grid count. Clocked in, labor, variance cost, and hours come from the captured Real Time Labor callback. Rush DE and CCCs stay unread.
+Future orders uses the Sales grid count. Clocked in, labor, variance cost, and hours come from Real Time Labor report 926. CCCs use Case List Detail report 122 on `RPT=4&RGID=2`, scope `sr_<store>|<store>|ShowMostRecent`, filter `All:CustCareTree`. The response is accepted only with the DevExpress envelope and matching `cpDPZ_PWR_GRID_LASTPARAMS`. An empty grid prints `CCCs: none open`. Rows print `CCCs: N open` and diagnostics log `ccc-rows unproven`. Row contents are not printed. Anything else prints `CCCs: couldn't check`. A login landing uses the SHIFTS-BUG-090 path.
 
-The Labor read opens `GET /PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2` and POSTs the same path. The callback argument is `926|1|sr_<store>|<store>|RealTime|<start>:<end>||||`. The captured `__CALLBACKPARAM` uses `KV|8;["<store>"]`. The current Sales read still posts to `RPT=747&RGID=1&RsgID=1` with `KV|2;[]`. The Labor request follows the capture, not the Sales URL.
+Drivers needed uses the November GetReportJSON request for report 268 with the All filter. The receipt sums `Data[].ORDER_RACK`. A total of 2 or more prints `Drivers needed: 2+ deliveries on the rack`. A total under 2 prints nothing. A failed request, login landing, or missing `ORDER_RACK` lists `drivers needed` as unread. Report 675 and the Sales `# on the Rack` column are not used.
 
-The store row uses the 078 matcher. `cpDPZ_PWR_GRID_LASTPARAMS` must name report 926 and the store scope. A login-page landing uses the SHIFTS-BUG-090 re-login rule.
+The initial CCC callback uses `KV|2;[]` because the capture did not record whether that initial key list is accepted.
 
 ## Figure status
 
@@ -21,12 +21,16 @@ The store row uses the 078 matcher. `cpDPZ_PWR_GRID_LASTPARAMS` must name report
 | labor | Labor 926 `Total Labor %` | wired |
 | variance cost | Labor 926 `Variance Cost` and `Variance Cost %` | wired |
 | hours | Labor 926 `Current Labor Hours` / `Current Ideal Hours` | wired |
-| rush DE | report 268 captured only with the All filter, and GetReportJSON has returned 500 live | unread |
-| CCCs | no capture | couldn't check |
+| drivers needed | report 268 `ORDER_RACK` sum, All filter | wired |
+| CCCs | report 122, ShowMostRecent, All:CustCareTree | wired; populated rows unproven |
 
 ## Tests
 
-- `testLaborFixtureReadsHeaderNamesAndNegativePercents`
-- `testLaborMissingHeaderLeavesThatFigureUnread`
-- `testLaborReadUsesCapturedCallbackAndFixture`
-- `testSalesFutureCountPrintsAndOtherUnreadFiguresStayListed`
+- `testEmptyCCCGridPrintsNoneOpen`
+- `testTwoCCCRowsPrintTwoOpenWithoutRowContents`
+- `testWrongCCCParamsOrMissingEnvelopeCannotBeChecked`
+- `testRackTotalFourPrintsDriversNeeded`
+- `testRackTotalOnePrintsNothing`
+- `testRackFailureListsDriversNeeded`
+- `testUserVisibleStringsDoNotSayRushDE`
+- `testLaborAndSalesCallbackDatesArePadded`

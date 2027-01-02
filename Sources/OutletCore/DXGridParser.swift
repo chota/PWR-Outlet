@@ -20,26 +20,24 @@ public enum DXGridParser {
         let headers = headerCells(html, headerClass: headerClass)
         let data = rowBlocks(html, rowClass: rowClass)
         let footerBlocks = rowBlocks(html, rowClass: "dxgvFooter")
-        let storeIndex = headers.firstIndex { KeysReportParse.normalizeCell($0).range(of: "Store", options: .caseInsensitive) != nil } ?? 0
+        let storeIndex = headers.firstIndex {
+            KeysReportParse.normalizeCell($0).caseInsensitiveCompare("Store") == .orderedSame
+        } ?? -1
         return DXParsedGrid(
             headers: headers,
-            rows: data.map { align($0.cells, headerCount: headers.count, storeIndex: storeIndex) },
-            rowHTML: data.map(\.html),
-            footers: footerBlocks.map { align($0.cells, headerCount: headers.count, storeIndex: storeIndex) },
+            rows: data.compactMap { align($0.cells, headerCount: headers.count, storeIndex: storeIndex) },
+            rowHTML: data.compactMap { block in
+                align(block.cells, headerCount: headers.count, storeIndex: storeIndex) == nil ? nil : block.html
+            },
+            footers: footerBlocks.compactMap { align($0.cells, headerCount: headers.count, storeIndex: storeIndex) },
             rawRows: data.map(\.cells)
         )
     }
 
     public static func cell(in row: [String], headers: [String], names: [String]) -> String? {
         for name in names {
-            if let index = headers.firstIndex(where: { KeysReportParse.normalizeCell($0).caseInsensitiveCompare(name) == .orderedSame }),
-               index < row.count
-            {
-                return row[index]
-            }
-        }
-        for name in names {
-            if let index = headers.firstIndex(where: { KeysReportParse.normalizeCell($0).localizedCaseInsensitiveContains(name) }),
+            let wanted = KeysReportParse.normalizeCell(name)
+            if let index = headers.firstIndex(where: { KeysReportParse.normalizeCell($0).caseInsensitiveCompare(wanted) == .orderedSame }),
                index < row.count
             {
                 return row[index]
@@ -48,8 +46,8 @@ public enum DXGridParser {
         return nil
     }
 
-    public static func align(_ cells: [String], headerCount: Int, storeIndex: Int) -> [String] {
-        KeysReportParse.alignedCells(cells, headerCount: headerCount, storeIndex: storeIndex)
+    public static func align(_ cells: [String], headerCount: Int, storeIndex: Int) -> [String]? {
+        KeysReportParse.alignedRow(cells, headerCount: headerCount, storeIndex: storeIndex)
     }
 
     private static func headerCells(_ html: String, headerClass: String) -> [String] {

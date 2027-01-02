@@ -187,6 +187,13 @@ extension PWRNativeSession: PWRReportSession {
             }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
+            let parsedGrid = DXGridParser.parse(grid.body)
+            let sawStoreCell = parsedGrid.rawRows.contains { row in
+                row.contains { KeysReportParse.looksLikeStoreCell($0) }
+            }
+            if sawStoreCell, parsedGrid.rows.isEmpty, !KeysReportParse.replyHasNoStoreData(grid.body) {
+                return .failed("PWR grid headers could not be aligned")
+            }
             let parsed = parse(grid.body, expectedStore)
             if case .unreadable = parsed {
                 return .failed("PWR returned no store row")

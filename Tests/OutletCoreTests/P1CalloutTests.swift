@@ -235,7 +235,7 @@ final class P1CalloutTests: XCTestCase {
             root["rush_de"] = ["readable": true, "rack_waiting": 2]
         }
         let rushResult = P1Callout.render(rush)
-        XCTAssertTrue(rushResult.lines.contains("🚗 2 delivery orders are on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."))
+        XCTAssertTrue(rushResult.lines.contains("Drivers needed: 2+ deliveries on the rack"))
 
         let one = try FixtureSupport.mutatedInput { root in
             root["rush_de"] = ["readable": true, "rack_waiting": 1]
@@ -244,7 +244,7 @@ final class P1CalloutTests: XCTestCase {
             root["settings"] = settings
         }
         let oneResult = P1Callout.render(one)
-        XCTAssertTrue(oneResult.lines.contains("🚗 1 delivery order is on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."))
+        XCTAssertFalse(oneResult.lines.contains(where: { $0.contains("Drivers needed") }))
 
         let below = try FixtureSupport.mutatedInput { root in
             root["rush_de"] = ["readable": true, "rack_waiting": 1]
@@ -293,6 +293,6 @@ final class P1CalloutTests: XCTestCase {
         }
         let rushText = P1Callout.render(rush).text
         XCTAssertFalse(rushText.lowercased().contains("manager"))
-        XCTAssertTrue(rushText.contains("driver"))
+        XCTAssertTrue(rushText.contains("Drivers needed"))
     }
 }

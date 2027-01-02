@@ -16,6 +16,9 @@ final class FieldTestModel: ObservableObject {
     @Published var salesLines: [String] = []
     @Published var liveSales: PWRSalesValues?
     @Published var liveLabor: PWRLaborValues?
+    var liveCCC: PWRCCCParse.Outcome?
+    var liveRackTotal: Int?
+    var liveRackReadable = false
     @Published var pwrStatus = "PWR is signed out."
     @Published var pwrUserLabel = "Not signed in"
     @Published var lastReadLabel = "No read yet"
@@ -392,8 +395,16 @@ final class FieldTestModel: ObservableObject {
             if case .values = outcome {
                 let labor = await pwr.readLabor(expectedStore: expected)
                 liveLabor = labor.0 == .ok ? labor.1 : nil
+                let ccc = await pwr.readCCCs(expectedStore: expected)
+                liveCCC = ccc.0 == .ok ? ccc.1 : .unchecked
+                let rack = await pwr.readDriversNeeded(expectedStore: expected)
+                liveRackReadable = rack.0 == .ok
+                liveRackTotal = rack.1
             } else {
                 liveLabor = nil
+                liveCCC = nil
+                liveRackReadable = false
+                liveRackTotal = nil
             }
             switch outcome {
             case .signedOut:
@@ -703,7 +714,10 @@ final class FieldTestModel: ObservableObject {
                     sales: sales,
                     now: Date(),
                     storeNumber: effectiveStoreNumber ?? sales.store,
-                    labor: liveLabor
+                    labor: liveLabor,
+                    ccc: liveCCC,
+                    rackTotal: liveRackTotal,
+                    rackReadable: liveRackReadable
                 )
                 await send(lines: lines, printer: printer)
             } catch {

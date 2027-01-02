@@ -70,7 +70,7 @@ public enum P1Callout {
         lines.append(contentsOf: laborTail)
 
         if input.rushDe?.readable == false {
-            unreadable.append("rush DE")
+            unreadable.append("drivers needed")
         }
 
         if !unreadable.isEmpty {
@@ -462,32 +462,10 @@ private extension P1Callout {
         if block.readable == false {
             return "CCCs: couldn't check"
         }
-        let open = block.rows.filter { row in
-            let status = (row.currentStatus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            return status == "O" || status == "CLOSE PENDING"
+        if block.rows.isEmpty {
+            return "CCCs: none open"
         }
-        if open.isEmpty {
-            return "🛎️ Open CCCs: none"
-        }
-        var counts: [String: Int] = [:]
-        var oldest = 0
-        for row in open {
-            let category = (row.category ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !category.isEmpty {
-                counts[category, default: 0] += 1
-            }
-            if case .number(let age) = P1Parse.parseNumber(row.caseAgeDays) {
-                oldest = max(oldest, Int(age.rounded()))
-            }
-        }
-        let parts = counts.keys.sorted { lhs, rhs in
-            let lc = counts[lhs] ?? 0
-            let rc = counts[rhs] ?? 0
-            if lc != rc { return lc > rc }
-            return lhs < rhs
-        }.map { "\($0) \(counts[$0] ?? 0)" }
-        let detail = parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
-        return "🛎️ Open CCCs: \(open.count) not closed\(detail); oldest \(oldest) days"
+        return "CCCs: \(block.rows.count) open"
     }
 
     static func stuckLines(input: P1Input, now: Date) -> [String] {
@@ -533,12 +511,8 @@ private extension P1Callout {
     static func rushLine(_ input: P1Input) -> String? {
         if (input.settings.rushDeLine ?? "on") == "off" { return nil }
         guard let rush = input.rushDe, rush.readable != false, let count = rush.rackWaiting else { return nil }
-        let threshold = input.settings.rushDeRackThreshold ?? 2
-        guard count >= threshold else { return nil }
-        if count == 1 {
-            return "🚗 1 delivery order is on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."
-        }
-        return "🚗 \(count) delivery orders are on the rack waiting for a driver. Consider adding a DE or having someone else make deliveries."
+        guard count >= 2 else { return nil }
+        return "Drivers needed: 2+ deliveries on the rack"
     }
 
     static func districtSalesReadable(_ input: P1Input) -> Bool {

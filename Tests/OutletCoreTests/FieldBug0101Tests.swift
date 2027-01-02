@@ -32,7 +32,7 @@ final class FieldBug0101Tests: XCTestCase {
         XCTAssertTrue(text.contains("labor"))
         XCTAssertTrue(text.contains("variance cost"))
         XCTAssertTrue(text.contains("hours"))
-        XCTAssertTrue(text.contains("rush DE"))
+        XCTAssertTrue(text.contains("drivers needed"))
         XCTAssertFalse(text.contains("future orders, clocked in") && text.contains("Some figures couldn't be read: future orders"))
     }
 

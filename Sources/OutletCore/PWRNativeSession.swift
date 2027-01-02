@@ -718,6 +718,85 @@ public actor PWRNativeSession {
         latchStatus = nil
     }
 
+    public func readCCCs(expectedStore: String) async -> (PWRSessionStatus, PWRCCCParse.Outcome) {
+        let started = generation
+        if latched { return (.latched, .unchecked) }
+        guard signedIn else { return (.loggedOut, .unchecked) }
+        guard PWRStoreAccess.allows(expectedStore, in: accessibleStores) else {
+            return (.storeNotVisible(expectedStore), .unchecked)
+        }
+        let first = await readCCCsOnce(expectedStore: expectedStore, generation: started)
+        if userSignedOut || generation != started { return (.loggedOut, .unchecked) }
+        if first.0 == .loggedOut {
+            let relogin = await silentReloginOnce(generation: started)
+            if userSignedOut || generation != started { return (.loggedOut, .unchecked) }
+            if relogin != .ok { return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), .unchecked) }
+            let again = await readCCCsOnce(expectedStore: expectedStore, generation: started)
+            if again.0 == .ok { idleReloginCount = 0 }
+            return again
+        }
+        if first.0 == .ok { idleReloginCount = 0 }
+        return first
+    }
+
+    private func readCCCsOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, PWRCCCParse.Outcome) {
+        do {
+            let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=4&RGID=2"
+            let page = try await get(path: pagePath, xhr: true)
+            rememberPage(page)
+            if sessionExpired(page) { return (.loggedOut, .unchecked) }
+            let state = KeysGridCallback.pageState(from: page.body)
+            let today = Date()
+            let args = KeysGridCallback.cccArgs(store: expectedStore, begin: today, end: today)
+            let callback = KeysGridCallback.callbackParam(args: args)
+            let body = PWRFormParser.formBody(KeysGridCallback.cccFormFields(state: state, callbackParam: callback))
+            let grid = try await post(path: pagePath, body: body, contentType: "application/x-www-form-urlencoded; charset=utf-8", xhr: true)
+            if sessionExpired(grid) { return (.loggedOut, .unchecked) }
+            let outcome = PWRCCCParse.parse(grid.body, store: expectedStore)
+            if case .open(let count) = outcome {
+                diagnostics?.write(category: "pwr", "ccc-rows unproven count \(count)")
+            }
+            if outcome == .unchecked { return (.unreadable("CCCs: couldn't check"), .unchecked) }
+            return (.ok, outcome)
+        } catch {
+            return (.unreadable("CCCs: couldn't check"), .unchecked)
+        }
+    }
+
+    public func readDriversNeeded(expectedStore: String) async -> (PWRSessionStatus, Int?) {
+        let started = generation
+        if latched { return (.latched, nil) }
+        guard signedIn else { return (.loggedOut, nil) }
+        let first = await readDriversOnce(expectedStore: expectedStore, generation: started)
+        if userSignedOut || generation != started { return (.loggedOut, nil) }
+        if first.0 == .loggedOut {
+            let relogin = await silentReloginOnce(generation: started)
+            if userSignedOut || generation != started { return (.loggedOut, nil) }
+            if relogin != .ok { return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), nil) }
+            let again = await readDriversOnce(expectedStore: expectedStore, generation: started)
+            if again.0 == .ok { idleReloginCount = 0 }
+            return again
+        }
+        if first.0 == .ok { idleReloginCount = 0 }
+        return first
+    }
+
+    private func readDriversOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, Int?) {
+        do {
+            let day = ReportCalendar.slashDate(Date())
+            let path = "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=268&dashID=41&scopeCode=sr_\(expectedStore)&scopeDesc=Store-\(expectedStore)&scopeCode2=&dateOptionName=RealTime&beginDate=\(day)&endDate=\(day)&rowTypeSelections=Rank-Fran:RankTypeService%7CAll:RTOrderAge&isNewReport=false"
+            let response = try await get(path: path, xhr: true)
+            if sessionExpired(response) { return (.loggedOut, nil) }
+            if response.status != 200 { return (.unreadable("drivers needed"), nil) }
+            guard let total = PWRRackParse.rackTotal(from: response.data) else {
+                return (.unreadable("drivers needed"), nil)
+            }
+            return (.ok, total)
+        } catch {
+            return (.unreadable("drivers needed"), nil)
+        }
+    }
+
     public func readLabor(expectedStore: String) async -> (PWRSessionStatus, PWRLaborValues?) {
         let started = generation
         if latched { return (.latched, nil) }
@@ -775,6 +854,10 @@ public actor PWRNativeSession {
             if sessionExpired(grid) { return (.loggedOut, nil) }
             if grid.status != 200 {
                 return (.unreadable("PWR error \(grid.status) on Labor"), nil)
+            }
+            let laborGrid = DXGridParser.parse(grid.body)
+            if laborGrid.rawRows.count > 0, laborGrid.rows.isEmpty {
+                return (.unreadable("PWR grid headers could not be aligned"), nil)
             }
             guard let values = PWRLaborParse.values(from: grid.body, expectedStore: expectedStore) else {
                 return (.unreadable("PWR returned no store row for Labor"), nil)
@@ -983,6 +1066,10 @@ public actor PWRNativeSession {
             }
             if let shown = PWRSalesGrid.firstAllowedStore(from: grid.body, allowedStores: accessibleStores, overrides: overrides) {
                 return (.ok, PWRSalesValues(store: shown))
+            }
+            let salesGrid = DXGridParser.parse(grid.body)
+            if salesGrid.rawRows.count > 0, salesGrid.rows.isEmpty {
+                return (.unreadable("PWR grid headers could not be aligned"), nil)
             }
             return (.unreadable("PWR returned no store row for Sales"), nil)
         } catch let error as PWRSessionStatus {

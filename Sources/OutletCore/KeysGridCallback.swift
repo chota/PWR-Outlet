@@ -24,6 +24,11 @@ public enum KeysGridCallback {
         ReportCalendar.slashDate(date)
     }
 
+    /// Real Time Sales and Labor captures use MM/DD/YYYY.
+    public static func paddedCallbackDate(_ date: Date) -> String {
+        ReportCalendar.pwrDate(date)
+    }
+
     public static func args(
         report: Int,
         store: String,
@@ -31,7 +36,10 @@ public enum KeysGridCallback {
         begin: Date,
         end: Date
     ) -> String {
-        "\(report)|1|sr_\(store)|\(store)|\(option)|\(callbackDate(begin)):\(callbackDate(end))||||"
+        let dateText = (report == 926 || report == 747)
+            ? "\(paddedCallbackDate(begin)):\(paddedCallbackDate(end))"
+            : "\(callbackDate(begin)):\(callbackDate(end))"
+        return "\(report)|1|sr_\(store)|\(store)|\(option)|\(dateText)||||"
     }
 
     public static func callbackParam(args: String) -> String {
@@ -40,6 +48,31 @@ public enum KeysGridCallback {
     }
 
     /// Captured Real Time Labor callback. KV length is the UTF-16 count of ["store"].
+    public static func cccArgs(store: String, begin: Date, end: Date) -> String {
+        "122|0|sr_\(store)|\(store)|ShowMostRecent|\(callbackDate(begin)):\(callbackDate(end))||All:CustCareTree||"
+    }
+
+    public static func cccFormFields(state: PageState, callbackParam: String) -> [(String, String)] {
+        [
+            ("__EVENTTARGET", state.eventTarget),
+            ("__EVENTARGUMENT", state.eventArgument),
+            ("__VIEWSTATE", state.viewState),
+            ("__VIEWSTATEGENERATOR", state.viewStateGenerator),
+            ("ASPxGridViewMainReport", ""),
+            ("ASPxGridViewMainReport$DXHFPState", ""),
+            ("ASPxGridViewMainReport$DXContextMenu_Columns", ""),
+            ("ASPxGridViewMainReport$DXContextMenu_Rows", ""),
+            ("ASPxGridViewMainReport$DXContextMenu_GroupFooter", ""),
+            ("ASPxPopupControl1State", ""),
+            ("download_token_value_id", state.downloadToken),
+            ("LegalMsgPopupState", ""),
+            ("DXScript", ""),
+            ("DXCss", ""),
+            ("__CALLBACKID", "ASPxGridViewMainReport"),
+            ("__CALLBACKPARAM", callbackParam),
+        ]
+    }
+
     public static func laborCallbackParam(store: String, args: String) -> String {
         let command = "14|CUSTOMCALLBACK\(args.utf16.count)|\(args)"
         let selected = "[\"\(store)\"]"

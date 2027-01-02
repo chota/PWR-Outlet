@@ -202,19 +202,20 @@ public enum KeysReportParse {
     /// If a data row has more cells than headers, drop leading indicator or hidden cells until the counts match.
     /// The Store cell is then the first remaining data cell. Header index N maps to that aligned cell N.
     static func alignedCells(_ cells: [String], headerCount: Int, storeIndex: Int = 0) -> [String] {
-        var next = cells
-        if headerCount > 0, next.count > headerCount {
-            next = Array(next.suffix(headerCount))
+        alignedRow(cells, headerCount: headerCount, storeIndex: storeIndex) ?? []
+    }
+
+    /// Align on the Store header and the data cell that passes the 078 store matcher.
+    /// A short header row is not padded or trimmed into a guessed alignment.
+    static func alignedRow(_ cells: [String], headerCount: Int, storeIndex: Int) -> [String]? {
+        guard headerCount > 0, storeIndex >= 0, storeIndex < headerCount else { return nil }
+        if let anchor = cells.firstIndex(where: { looksLikeStoreCell($0) }) {
+            let leading = anchor - storeIndex
+            guard leading >= 0, cells.count - leading == headerCount else { return nil }
+            return Array(cells[leading..<(leading + headerCount)])
         }
-        let index = max(0, storeIndex)
-        if next.count > index + 1,
-           !looksLikeStoreCell(next[index]),
-           looksLikeStoreCell(next[index + 1]),
-           index == 0 || looksLikeStoreCell(next[0]) == false
-        {
-            next.removeFirst()
-        }
-        return next
+        guard cells.count == headerCount else { return nil }
+        return cells
     }
 
     static func looksLikeStoreCell(_ text: String) -> Bool {
@@ -228,6 +229,9 @@ public enum KeysReportParse {
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ", options: .caseInsensitive)
             .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "\\r", with: " ")
+            .replacingOccurrences(of: "\\n", with: " ")
+            .replacingOccurrences(of: "\\t", with: " ")
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -672,6 +676,7 @@ struct DXGrid {
     var rows: [[String]]
     var rowHTML: [String]
     var footers: [[String]]
+    var rawRowCount: Int
 
     static func parse(_ html: String) -> DXGrid {
         let parsed = DXGridParser.parse(html)
@@ -679,7 +684,8 @@ struct DXGrid {
             headers: parsed.headers,
             rows: parsed.rows,
             rowHTML: parsed.rowHTML,
-            footers: parsed.footers
+            footers: parsed.footers,
+            rawRowCount: parsed.rawRows.count
         )
     }
 
