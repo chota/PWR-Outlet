@@ -381,6 +381,8 @@ final class FieldTestModel: ObservableObject {
                 }
             case .loggedOut:
                 outcome = .signedOut
+            case .unreadable(let reason) where reason.hasPrefix("Signed out of PWR"):
+                outcome = .unreadable(reason)
             default:
                 outcome = .unreadable(result.0.plainMessage)
             }

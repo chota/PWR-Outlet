@@ -254,8 +254,8 @@ final class P1CalloutTests: XCTestCase {
 
     func testReceiptAddsPrintedTimeAndFooter() throws {
         let lines = P1Callout.receiptLines(try FixtureSupport.calloutInput())
-        XCTAssertEqual(lines.suffix(2).first, "Printed 2:50 PM CT")
-        XCTAssertEqual(lines.last, "Store 2801 local practice, not company standard.")
+        XCTAssertEqual(lines.last, "Printed 2:50 PM CT")
+        XCTAssertFalse(lines.joined(separator: "\n").contains("local practice"))
     }
 
     func testSyntheticPersonalDataNeverAppears() throws {

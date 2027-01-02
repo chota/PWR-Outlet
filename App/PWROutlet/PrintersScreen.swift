@@ -188,7 +188,7 @@ private struct PrinterRow: View {
                     printer.widthDots = width
                     model.updatePrinter(printer)
                 }
-            Text("\(current.host):\(current.port) · \(current.model) · \(current.widthDots) dots")
+            Text(verbatim: "\(current.host):\(String(current.port)) · \(current.model) · \(current.widthDots) dots")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Button("Edit") {

@@ -70,7 +70,7 @@ public enum FieldReceipts {
             ),
             labor: nil,
             district: nil,
-            futureOrders: P1Input.OrderBlock(readable: false, rows: []),
+            futureOrders: nil,
             allOrders: nil,
             ccc: nil,
             rushDe: P1Input.RushDE(readable: false, rackWaiting: nil),

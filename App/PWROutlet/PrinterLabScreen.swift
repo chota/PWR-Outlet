@@ -100,7 +100,7 @@ struct PrinterLabScreen: View {
                     ForEach(model.bonjourItems, id: \.name) { item in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(item.name).font(.headline)
-                            Text("\(item.serviceType) \(item.host):\(item.port)")
+                            Text(verbatim: "\(item.serviceType) \(item.host):\(String(item.port))")
                                 .font(.caption)
                             if !item.txt.isEmpty {
                                 Text(item.txt.map { "\($0.key)=\($0.value)" }.joined(separator: ", "))

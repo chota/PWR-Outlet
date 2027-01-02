@@ -33,6 +33,6 @@ final class ShiftBug064Tests: XCTestCase {
         XCTAssertTrue(text.contains("Some figures couldn't be read:"))
         XCTAssertTrue(lines.contains(PrintedClock.stamp(now)))
         XCTAssertFalse(text.contains("Printed 2:50 PM CT"))
-        XCTAssertEqual(lines.last, "Store 9001 local practice, not company standard.")
+        XCTAssertFalse(lines.joined(separator: "\n").contains("local practice"))
     }
 }

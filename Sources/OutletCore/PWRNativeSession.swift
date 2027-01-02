@@ -730,10 +730,15 @@ public actor PWRNativeSession {
         if first.0 == .loggedOut {
             if userSignedOut || generation != started { return (.loggedOut, nil) }
             let relogin = await silentReloginOnce(generation: started)
-            if relogin != .ok { return (relogin, nil) }
+            if relogin != .ok {
+                return (.unreadable("Signed out of PWR. \(relogin.plainMessage)"), nil)
+            }
             if userSignedOut || generation != started { return (.loggedOut, nil) }
             let again = await readSalesOnce(expectedStore: expectedStore, generation: started)
             if again.0 == .ok { idleReloginCount = 0 }
+            if again.0 == .loggedOut {
+                return (.unreadable("Signed out of PWR. PWR logged this session out."), nil)
+            }
             return again
         }
         if first.0 == .ok { idleReloginCount = 0 }
@@ -796,7 +801,11 @@ public actor PWRNativeSession {
         }.count
     }
 
-    private func silentReloginOnce(generation: Int) async -> PWRSessionStatus {
+    func noteSuccessfulReportRead() {
+        idleReloginCount = 0
+    }
+
+    func silentReloginOnce(generation: Int) async -> PWRSessionStatus {
         if userSignedOut || self.generation != generation { return .loggedOut }
         guard idleReloginCount == 0, let login else {
             return latch(.loggedOut)
@@ -841,13 +850,17 @@ public actor PWRNativeSession {
             let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=747&RGID=1&RsgID=1"
             let page = try await get(path: pagePath, xhr: true)
             rememberPage(page)
+            if sessionExpired(page) {
+                diagnostics?.write(category: "pwr", "Sales page landed on the login page")
+                return (.loggedOut, nil)
+            }
             diagnostics?.write(category: "pwr", "Sales page status \(page.status) GET proven")
             if page.status != 200 {
                 return (.unreadable("PWR error \(page.status) on Sales"), nil)
             }
-            let pageKind = PWRPageClassifier.classify(page.body)
+            let pageKind = PWRPageClassifier.classify(page.body, url: page.url)
             if pageKind != .ok {
-                return (PWRPageClassifier.status(for: pageKind), nil)
+                return (reportStatus(for: pageKind), nil)
             }
             let state = KeysGridCallback.pageState(from: page.body)
             let today = Date()
@@ -877,9 +890,12 @@ public actor PWRNativeSession {
             if grid.status != 200 {
                 return (.unreadable("PWR error \(grid.status) on Sales"), nil)
             }
-            let gridKind = PWRPageClassifier.classify(grid.body)
+            if sessionExpired(grid) {
+                return (.loggedOut, nil)
+            }
+            let gridKind = PWRPageClassifier.classify(grid.body, url: grid.url)
             if gridKind != .ok {
-                return (PWRPageClassifier.status(for: gridKind), nil)
+                return (reportStatus(for: gridKind), nil)
             }
             lastPageHTML = grid.body
             lastPagePath = "/PWR/MobileJS/MobileKeys.aspx"
@@ -904,6 +920,17 @@ public actor PWRNativeSession {
             if userSignedOut || generation != self.generation { return (.loggedOut, nil) }
             return (.unreadable("PWR couldn't be read."), nil)
         }
+    }
+
+    private func sessionExpired(_ response: HTTPText) -> Bool {
+        if response.url.path.lowercased().hasSuffix("/login.aspx") { return true }
+        let kind = PWRPageClassifier.classify(response.body, url: response.url)
+        return kind == .signIn || kind == .loggedOut
+    }
+
+    private func reportStatus(for kind: PWRPageKind) -> PWRSessionStatus {
+        if kind == .signIn || kind == .loggedOut { return .loggedOut }
+        return PWRPageClassifier.status(for: kind)
     }
 
     private func classifyBody(_ response: HTTPText) -> PWRPageKind {

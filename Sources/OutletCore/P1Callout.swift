@@ -111,7 +111,7 @@ public enum P1Callout {
         return P1Result(kind: .receipt, lines: lines)
     }
 
-    /// Receipt lines plus the printed time and the local-practice footer.
+    /// Receipt lines plus the printed time.
     public static func receiptLines(_ input: P1Input) -> [String] {
         let result = render(input)
         guard result.kind == .receipt, let now = P1Parse.parseNow(input.nowIso) else {
@@ -119,7 +119,6 @@ public enum P1Callout {
         }
         var lines = result.lines
         lines.append("Printed \(Formats.clock(now, calendar: P1Parse.calendar)) CT")
-        lines.append("Store \(input.settings.store) local practice, not company standard.")
         return lines
     }
 }
@@ -208,8 +207,13 @@ private extension P1Callout {
             head.append(line)
         } else {
             switch P1Parse.parseCount(sales?.futureCount) {
-            case .number:
-                head.append("📅 0 future orders worth noting")
+            case .number(let value):
+                let count = Int(value.rounded())
+                if count == 1 {
+                    head.append("📅 1 future order")
+                } else {
+                    head.append("📅 \(count) future orders")
+                }
             case .dash, .unreadable:
                 unreadable.append("future orders")
             }

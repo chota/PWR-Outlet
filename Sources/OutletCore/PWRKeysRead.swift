@@ -73,6 +73,24 @@ extension PWRNativeSession: PWRReportSession {
 
         let first = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, day: day, generation: started, parse: parse)
         if userSignedOut || generation != started { return .signedOut }
+        if case .signedOut = first {
+            let relogin = await silentReloginOnce(generation: started)
+            if userSignedOut || generation != started { return .signedOut }
+            if relogin != .ok {
+                return .failed("Signed out of PWR. \(relogin.plainMessage)")
+            }
+            let again = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, day: day, generation: started, parse: parse)
+            if case .signedOut = again {
+                return .failed("Signed out of PWR. PWR logged this session out.")
+            }
+            if case .summary = again { noteSuccessfulReportRead() }
+            if case .loadAndGo = again { noteSuccessfulReportRead() }
+            if case .notInYet = again { noteSuccessfulReportRead() }
+            return again
+        }
+        if case .summary = first { noteSuccessfulReportRead() }
+        if case .loadAndGo = first { noteSuccessfulReportRead() }
+        if case .notInYet = first { noteSuccessfulReportRead() }
         if case .mismatch = first {
             let retry = await readKeysOnce(expectedStore: expectedStore, scope: scope, report: report, day: day, generation: started, parse: parse)
             if userSignedOut || generation != started { return .signedOut }
@@ -102,12 +120,19 @@ extension PWRNativeSession: PWRReportSession {
             let pagePath = "/PWR/MobileJS/MobileKeys.aspx?RPT=\(report)&RGID=2"
             let page = try await keysGet(path: pagePath)
             rememberPage(page)
+            if page.url.path.lowercased().hasSuffix("/login.aspx")
+                || PWRPageClassifier.classify(page.body, url: page.url) == .signIn
+                || PWRPageClassifier.classify(page.body, url: page.url) == .loggedOut
+            {
+                noteKeys("\(reportName) page landed on the login page")
+                return .signedOut
+            }
             noteKeys("\(reportName) page status \(page.status)")
             if userSignedOut || started != generation { return .signedOut }
             if page.status != 200 {
                 return .failed("PWR error \(page.status) on page")
             }
-            let pageKind = PWRPageClassifier.classify(page.body)
+            let pageKind = PWRPageClassifier.classify(page.body, url: page.url)
             if pageKind != .ok {
                 return mapKind(pageKind)
             }
@@ -134,7 +159,7 @@ extension PWRNativeSession: PWRReportSession {
             let shown = dateMatch.range ?? "none"
             let fieldNames = bodyFields.map(\.0).joined(separator: ",")
             noteKeys(
-                "\(reportName) requested \(ReportCalendar.slashDate(day)) option \(scope.optionName) args \(KeysGridCallback.argsShape(args)) fields \(fieldNames) reply bytes \(inspect.bytes) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") store-shape \(inspect.storeCellShape) headers-found \(inspect.headerHits) row-kind \(inspect.matchedRowKind) range \(shown) date-source \(dateMatch.source) GET proven POST-order proven CALLBACK proven-from-JS Bus callback proven-live-12/31-12:46AM isNewReport=1 proven-live isNewReport-later-same-page not-used BusLatest proven-earlier BusCustom proven-earlier BusPTD proven-earlier BusWTD unproven PTD-begin unproven row-type unproven JS-state unproven POST-headers different"
+                "\(reportName) requested \(ReportCalendar.slashDate(day)) option \(scope.optionName) args \(KeysGridCallback.argsShape(args)) fields \(fieldNames) reply bytes \(inspect.bytes) rows \(inspect.dataRows) headers \(inspect.headers) store \(inspect.storeMatched ? "yes" : "no") store-shape \(inspect.storeCellShape) data-cells \(inspect.dataCells) headers-found \(inspect.headerHits) row-kind \(inspect.matchedRowKind) range \(shown) date-source \(dateMatch.source) GET proven POST-order proven CALLBACK proven-from-JS Bus callback proven-live-12/31-12:46AM isNewReport=1 proven-live isNewReport-later-same-page not-used BusLatest proven-earlier BusCustom proven-earlier BusPTD proven-earlier BusWTD unproven PTD-begin unproven row-type unproven JS-state unproven POST-headers different"
             )
             if inspect.headers == 0 || inspect.storeCellShape.isEmpty {
                 noteKeys(KeysReportParse.structureDiagnostics(grid.body))
@@ -142,7 +167,13 @@ extension PWRNativeSession: PWRReportSession {
             if grid.status != 200 {
                 return .failed("PWR error \(grid.status) on grid")
             }
-            let gridKind = PWRPageClassifier.classify(grid.body)
+            if grid.url.path.lowercased().hasSuffix("/login.aspx")
+                || PWRPageClassifier.classify(grid.body, url: grid.url) == .signIn
+                || PWRPageClassifier.classify(grid.body, url: grid.url) == .loggedOut
+            {
+                return .signedOut
+            }
+            let gridKind = PWRPageClassifier.classify(grid.body, url: grid.url)
             if gridKind != .ok {
                 return mapKind(gridKind)
             }
@@ -199,6 +230,7 @@ extension PWRNativeSession: PWRReportSession {
         switch kind {
         case .signIn, .loggedOut:
             return .signedOut
+        // Session expiry is handled before this mapping.
         default:
             return .failed(PWRPageClassifier.status(for: kind).plainMessage)
         }

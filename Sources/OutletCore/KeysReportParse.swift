@@ -111,6 +111,7 @@ public struct KeysGridInspect: Equatable, Sendable {
     public var storeCellShape: String
     public var headerHits: String
     public var matchedRowKind: String
+    public var dataCells: Int = 0
 }
 
 public enum KeysReportParse {
@@ -149,7 +150,7 @@ public enum KeysReportParse {
     public static func summaryRow(from html: String, expectedStore: String) -> KeysSummaryRow? {
         let grid = DXGrid.parse(html)
         guard let match = matchedDataRow(grid, expectedStore: expectedStore) else { return nil }
-        let row = alignedCells(match.cells, headerCount: grid.headers.count)
+        let row = alignedCells(match.cells, headerCount: grid.headers.count, storeIndex: headerIndex(grid.headers, "Store") ?? 0)
         func cell(_ name: String) -> String? {
             guard let index = headerIndex(grid.headers, name), index < row.count else { return nil }
             let value = normalizeCell(row[index])
@@ -175,21 +176,24 @@ public enum KeysReportParse {
         for (index, row) in grid.rows.enumerated() {
             let htmlRow = index < grid.rowHTML.count ? grid.rowHTML[index] : ""
             if isFooterLabel(row) { continue }
-            let cells = alignedCells(row, headerCount: grid.headers.count)
-            guard let storeCell = cells.first else { continue }
-            if let number = storeNumber(in: storeCell) {
+            let storeCell = storeCellText(row, headers: grid.headers)
+            if storeCellMatches(storeCell, store: storeNumber(in: storeCell) ?? "") {
+                return storeNumber(in: storeCell)
+            }
+            if let number = storeNumber(in: storeCell), storeCellMatches(storeCell, store: number) {
                 return number
             }
-            if scopeToken(in: htmlRow) != nil {
-                return scopeToken(in: htmlRow)
+            if let token = scopeToken(in: htmlRow) {
+                return token
             }
         }
         return nil
     }
 
     static func storeCellText(_ cells: [String], headers: [String]) -> String {
-        let aligned = alignedCells(cells, headerCount: headers.count)
-        if let storeIndex = headerIndex(headers, "Store"), storeIndex < aligned.count {
+        let storeIndex = headerIndex(headers, "Store") ?? 0
+        let aligned = alignedCells(cells, headerCount: headers.count, storeIndex: storeIndex)
+        if storeIndex < aligned.count {
             return aligned[storeIndex]
         }
         return aligned.first ?? ""
@@ -197,9 +201,26 @@ public enum KeysReportParse {
 
     /// If a data row has more cells than headers, drop leading indicator or hidden cells until the counts match.
     /// The Store cell is then the first remaining data cell. Header index N maps to that aligned cell N.
-    static func alignedCells(_ cells: [String], headerCount: Int) -> [String] {
-        guard headerCount > 0, cells.count > headerCount else { return cells }
-        return Array(cells.suffix(headerCount))
+    static func alignedCells(_ cells: [String], headerCount: Int, storeIndex: Int = 0) -> [String] {
+        var next = cells
+        if headerCount > 0, next.count > headerCount {
+            next = Array(next.suffix(headerCount))
+        }
+        let index = max(0, storeIndex)
+        if next.count > index + 1,
+           !looksLikeStoreCell(next[index]),
+           looksLikeStoreCell(next[index + 1]),
+           index == 0 || looksLikeStoreCell(next[0]) == false
+        {
+            next.removeFirst()
+        }
+        return next
+    }
+
+    static func looksLikeStoreCell(_ text: String) -> Bool {
+        let normalized = normalizeCell(text)
+        guard let number = storeNumber(in: normalized), number.count >= 4 else { return false }
+        return storeCellMatches(normalized, store: number)
     }
 
     static func normalizeCell(_ text: String) -> String {
@@ -388,11 +409,8 @@ public enum KeysReportParse {
 
     static func rowMatchesStore(cells: [String], html: String, headers: [String], store: String) -> Bool {
         if isFooterLabel(cells) { return false }
-        let aligned = alignedCells(cells, headerCount: headers.count)
-        if let storeCell = aligned.first, storeCellMatches(storeCell, store: store) {
-            return true
-        }
-        if let storeIndex = headerIndex(headers, "Store"), storeIndex < aligned.count, storeCellMatches(aligned[storeIndex], store: store) {
+        let storeCell = storeCellText(cells, headers: headers)
+        if storeCellMatches(storeCell, store: store) {
             return true
         }
         return scopeTokenMatches(html, store: store)
@@ -626,7 +644,8 @@ public enum KeysReportParse {
             selectedDate: selectedDateOption(in: html),
             storeCellShape: storeCellShape(shapeSource),
             headerHits: metricHeaderHits(grid.headers),
-            matchedRowKind: kind
+            matchedRowKind: kind,
+            dataCells: (match?.cells ?? grid.rows.first ?? []).count
         )
     }
 

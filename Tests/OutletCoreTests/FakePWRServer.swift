@@ -17,6 +17,9 @@ final class FakePWRServer: @unchecked Sendable {
     var signInSucceeds = true
     var conflictOnRead = false
     var loggedOutOnce = false
+    var loginLandingOnce = false
+    var loginLandingAlways = false
+    private var loginLandingServed = false
     var storeListJSON = #"{"d":"{\"Data\":[{\"UNIQUEID\":\"sr_2801\"},{\"UNIQUEID\":\"sr_2727\"}]}"}"#
     var gridStoreOnly: String?
     var keysStoreOnly: String?
@@ -179,6 +182,11 @@ final class FakePWRServer: @unchecked Sendable {
             }
             if let shellHTML {
                 return html(shellHTML)
+            }
+            if headers["x-requested-with"] == "XMLHttpRequest",
+               loginLandingAlways || (loginLandingOnce && !loginLandingServed) {
+                loginLandingServed = true
+                return redirect("/PWR/Login.aspx")
             }
             if target.contains("RPT=4") || target.contains("RPT=710") {
                 if keysPageStatus500 {
