@@ -783,9 +783,19 @@ public actor PWRNativeSession {
 
     private func readDriversOnce(expectedStore: String, generation: Int) async -> (PWRSessionStatus, Int?) {
         do {
-            let day = ReportCalendar.slashDate(Date())
-            let path = "/PWR/MobileJS/MobileJSWebService.asmx/GetReportJSON?rptID=268&dashID=41&scopeCode=sr_\(expectedStore)&scopeDesc=Store-\(expectedStore)&scopeCode2=&dateOptionName=RealTime&beginDate=\(day)&endDate=\(day)&rowTypeSelections=Rank-Fran:RankTypeService%7CAll:RTOrderAge&isNewReport=false"
-            let response = try await get(path: path, xhr: true)
+            let pagePath = PWRReportJSONRequest.keysRefererPath
+            let page = try await get(path: pagePath, xhr: true)
+            rememberPage(page)
+            if sessionExpired(page) { return (.loggedOut, nil) }
+            guard let token = PWRAntiForgery.token(in: page.body) else {
+                diagnostics?.write(category: "pwr", "GetReportJSON 268 page token missing")
+                return (.unreadable("PWR page token was missing"), nil)
+            }
+            antiForgeryToken = token
+            let path = PWRReportJSONRequest.currentOrdersPath(store: expectedStore, day: Date())
+            let referer = Self.makeURL(path: pagePath, baseURL: baseURL)
+            diagnostics?.write(category: "pwr", "GetReportJSON 268 shape matches capture, unproven live")
+            let response = try await get(path: path, xhr: true, token: token, referer: referer)
             if sessionExpired(response) { return (.loggedOut, nil) }
             if response.status != 200 { return (.unreadable("drivers needed"), nil) }
             guard let total = PWRRackParse.rackTotal(from: response.data) else {
@@ -1128,8 +1138,16 @@ public actor PWRNativeSession {
         var url: URL
     }
 
-    func get(path: String, xhr: Bool = false) async throws -> HTTPText {
-        let response = try await send(method: "GET", path: path, body: nil, contentType: xhr ? PWRAntiForgery.jsonContentType : nil, xhr: xhr)
+    func get(path: String, xhr: Bool = false, token: String? = nil, referer: URL? = nil) async throws -> HTTPText {
+        let response = try await send(
+            method: "GET",
+            path: path,
+            body: nil,
+            contentType: xhr ? PWRAntiForgery.jsonContentType : nil,
+            xhr: xhr,
+            token: token,
+            referer: referer
+        )
         if !xhr { rememberPage(response) }
         return response
     }
@@ -1138,7 +1156,15 @@ public actor PWRNativeSession {
         try await send(method: "POST", path: path, body: body, contentType: contentType, xhr: xhr)
     }
 
-    private func send(method: String, path: String, body: Data?, contentType: String?, xhr: Bool = false) async throws -> HTTPText {
+    private func send(
+        method: String,
+        path: String,
+        body: Data?,
+        contentType: String?,
+        xhr: Bool = false,
+        token: String? = nil,
+        referer: URL? = nil
+    ) async throws -> HTTPText {
         if userSignedOut { throw PWRSessionStatus.loggedOut }
         let started = generation
         return try await queue.perform {
@@ -1147,7 +1173,16 @@ public actor PWRNativeSession {
             if signedOut || started != current {
                 throw PWRSessionStatus.loggedOut
             }
-            return try await self.rawRequest(method: method, path: path, body: body, contentType: contentType, record: true, xhr: xhr)
+            return try await self.rawRequest(
+                method: method,
+                path: path,
+                body: body,
+                contentType: contentType,
+                record: true,
+                xhr: xhr,
+                token: token,
+                referer: referer
+            )
         }
     }
 
